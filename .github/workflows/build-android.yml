@@ -13,7 +13,7 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '21'
-      - name: Generate and Build Release Android APK
+      - name: Build Release APK
         run: |
           mkdir -p app-project/public
           cd app-project
@@ -28,15 +28,15 @@ jobs:
             "appName": "KILAT",
             "webDir": "public",
             "server": {
-              "url": "https://dispersip.ueuo.com",
+              "url": "https://ueuo.com",
               "cleartext": true,
               "allowNavigation": [
-                "dispersip.ueuo.com",
-                "dispersipsurakarta.ueuo.com",
+                "https://ueuo.com",
+                "https://ueuo.com",
                 "*.ueuo.com",
-                "dispersip.byethost7.com",
+                "https://byethost7.com",
                 "*.byethost7.com",
-                "dispersip.unaux.com",
+                "https://unaux.com",
                 "*.unaux.com",
                 "dispersip.site.je",
                 "*.site.je"
@@ -47,7 +47,6 @@ jobs:
 
           npx cap add android
 
-          # 1. Ganti ikon aplikasi sepenuhnya dengan icon.png
           if [ -f "../icon.png" ]; then
             rm -rf android/app/src/main/res/mipmap-anydpi-v26
             for dir in android/app/src/main/res/mipmap-*; do
@@ -57,13 +56,10 @@ jobs:
             done
           fi
 
-          # 2. Tambahkan izin Kamera, GPS, Penyimpanan & Deep Link kilat://auth di AndroidManifest.xml
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           sed -i 's/<uses-permission android:name="android.permission.INTERNET" \/>/<uses-permission android:name="android.permission.INTERNET" \/>\n    <uses-permission android:name="android.permission.CAMERA" \/>\n    <uses-permission android:name="android.permission.RECORD_AUDIO" \/>\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" \/>\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" \/>\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" \/>\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" \/>\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" \/>\n    <uses-feature android:name="android.hardware.camera" android:required="false" \/>\n    <uses-feature android:name="android.hardware.location.gps" android:required="false" \/>/' $MANIFEST
-
           sed -i 's/<\/activity>/<intent-filter>\n                <action android:name="android.intent.action.VIEW" \/>\n                <category android:name="android.intent.category.DEFAULT" \/>\n                <category android:name="android.intent.category.BROWSABLE" \/>\n                <data android:scheme="kilat" android:host="auth" \/>\n            <\/intent-filter>\n        <\/activity>/' $MANIFEST
 
-          # 3. Pasang konfigurasi WebView & Deep Link Handler di MainActivity.java
           MAIN_ACT=$(find android/app/src/main/java -name "MainActivity.java")
           cat << 'EOF' > $MAIN_ACT
           package com.dispersip.app;
@@ -96,7 +92,6 @@ jobs:
           import java.io.FileOutputStream;
 
           public class MainActivity extends BridgeActivity {
-              @Override
               protected void onNewIntent(Intent intent) {
                   super.onNewIntent(intent);
                   setIntent(intent);
@@ -119,20 +114,19 @@ jobs:
                           WebView webView = this.bridge.getWebView();
                           String currentUrl = webView.getUrl();
                           if (currentUrl == null || !currentUrl.startsWith("http")) {
-                              currentUrl = "https://dispersip.ueuo.com/";
+                              currentUrl = "https://ueuo.com";
                           }
                           Uri currentUri = Uri.parse(currentUrl);
                           String baseOrigin = currentUri.getScheme() + "://" + currentUri.getHost() + "/";
-
-                          CookieManager cookieManager = CookieManager.getInstance();
-                          cookieManager.setAcceptCookie(true);
-                          String maxAge = "; path=/; max-age=157680000; SameSite=Lax";
-                          cookieManager.setCookie(baseOrigin, "COOKIES_MEMBER=" + cm + maxAge);
-                          cookieManager.setCookie(baseOrigin, "COOKIES_COOKIES=" + cc + maxAge);
+                          CookieManager cmgr = CookieManager.getInstance();
+                          cmgr.setAcceptCookie(true);
+                          String opt = "; path=/; max-age=157680000; SameSite=Lax";
+                          cmgr.setCookie(baseOrigin, "COOKIES_MEMBER=" + cm + opt);
+                          cmgr.setCookie(baseOrigin, "COOKIES_COOKIES=" + cc + opt);
                           if (dt != null && !dt.isEmpty()) {
-                              cookieManager.setCookie(baseOrigin, "DEVICE_TOKEN=" + dt + maxAge);
+                              cmgr.setCookie(baseOrigin, "DEVICE_TOKEN=" + dt + opt);
                           }
-                          cookieManager.flush();
+                          cmgr.flush();
                           webView.loadUrl(baseOrigin);
                       }
                   }
@@ -140,30 +134,26 @@ jobs:
 
               public void onStart() {
                   super.onStart();
-
-                  String[] permissions = {
+                  ActivityCompat.requestPermissions(this, new String[]{
                       Manifest.permission.CAMERA,
                       Manifest.permission.ACCESS_FINE_LOCATION,
                       Manifest.permission.ACCESS_COARSE_LOCATION,
                       Manifest.permission.WRITE_EXTERNAL_STORAGE,
                       Manifest.permission.READ_EXTERNAL_STORAGE
-                  };
-                  ActivityCompat.requestPermissions(this, permissions, 100);
+                  }, 100);
 
                   WebView webView = this.bridge.getWebView();
-                  WebSettings settings = webView.getSettings();
-                  settings.setJavaScriptEnabled(true);
-                  settings.setDomStorageEnabled(true);
-                  settings.setGeolocationEnabled(true);
-                  settings.setMediaPlaybackRequiresUserGesture(false);
-                  settings.setAllowFileAccess(true);
-                  settings.setAllowContentAccess(true);
-                  settings.setTextZoom(100);
-                  settings.setUseWideViewPort(true);
-                  settings.setLoadWithOverviewMode(true);
-
-                  String defaultUA = settings.getUserAgentString();
-                  settings.setUserAgentString(defaultUA.replace("; wv)", ")"));
+                  WebSettings s = webView.getSettings();
+                  s.setJavaScriptEnabled(true);
+                  s.setDomStorageEnabled(true);
+                  s.setGeolocationEnabled(true);
+                  s.setMediaPlaybackRequiresUserGesture(false);
+                  s.setAllowFileAccess(true);
+                  s.setAllowContentAccess(true);
+                  s.setTextZoom(100);
+                  s.setUseWideViewPort(true);
+                  s.setLoadWithOverviewMode(true);
+                  s.setUserAgentString(s.getUserAgentString().replace("; wv)", ")"));
                   CookieManager.getInstance().setAcceptCookie(true);
                   CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true);
 
@@ -171,164 +161,127 @@ jobs:
                       @JavascriptInterface
                       public void saveBase64File(String base64Data, String fileName) {
                           try {
-                              String pureBase64 = base64Data.substring(base64Data.indexOf(",") + 1);
-                              byte[] fileBytes = Base64.decode(pureBase64, Base64.DEFAULT);
-                              File downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
-                              if (!downloadsDir.exists()) downloadsDir.mkdirs();
-                              File file = new File(downloadsDir, fileName);
-                              FileOutputStream fos = new FileOutputStream(file);
-fos.write(fileBytes);
-fos.flush();
-fos.close();
-MediaScannerConnection.scanFile(MainActivity.this, new String[]{file.getAbsolutePath()}, null, null);
-runOnUiThread(() -> Toast.makeText(MainActivity.this, "Tersimpan di Downloads: " + fileName, Toast.LENGTH_LONG).show());
-} catch (Exception e) {
-runOnUiThread(() -> Toast.makeText(MainActivity.this, "Gagal menyimpan: " + e.getMessage(), Toast.LENGTH_SHORT).show());
-}
-}
-@JavascriptInterface
-public void printPage() {
-runOnUiThread(() -> {
-PrintManager printManager = (PrintManager) getSystemService(Context.PRINT_SERVICE);
-PrintDocumentAdapter printAdapter = webView.createPrintDocumentAdapter("Dokumen_KILAT");
-printManager.print("Dokumen_KILAT", printAdapter, new PrintAttributes.Builder().build());
-});
-}
-}, "AndroidNative");
+                              String pure = base64Data.substring(base64Data.indexOf(",") + 1);
+                              byte[] bytes = Base64.decode(pure, Base64.DEFAULT);
+                              File dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+                              if (!dir.exists()) dir.mkdirs();
+                              File f = new File(dir, fileName);
+                              FileOutputStream fos = new FileOutputStream(f);
+                              fos.write(bytes);
+                              fos.flush();
+                              fos.close();
+                              MediaScannerConnection.scanFile(MainActivity.this, new String[]{f.getAbsolutePath()}, null, null);
+                              runOnUiThread(() -> Toast.makeText(MainActivity.this, "Tersimpan: " + fileName, Toast.LENGTH_LONG).show());
+                          } catch (Exception e) {
+                              runOnUiThread(() -> Toast.makeText(MainActivity.this, "Gagal simpan: " + e.getMessage(), Toast.LENGTH_SHORT).show());
+                          }
+                      }
+
+                      @JavascriptInterface
+                      public void printPage() {
+                          runOnUiThread(() -> {
+                              PrintManager pm = (PrintManager) getSystemService(Context.PRINT_SERVICE);
+                              PrintDocumentAdapter pa = webView.createPrintDocumentAdapter("Dokumen_KILAT");
+                              pm.print("Dokumen_KILAT", pa, new PrintAttributes.Builder().build());
+                          });
+                      }
+                  }, "AndroidNative");
           webView.setWebViewClient(new BridgeWebViewClient(this.bridge) {
-                      @Override
-                      public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                          String url = request.getUrl().toString();
-                          // Tangkap tombol Masuk dengan Google -> buka di Chrome sistem dengan penanda from_app=1
-                          if (url.contains("oauth/google") || url.contains("sw-google.php")) {
-                              String sep = url.contains("?") ? "&" : "?";
-                              String oauthUrl = url + sep + "from_app=1";
-                              String cookies = CookieManager.getInstance().getCookie(url);
-                              if (cookies != null && cookies.contains("OAUTH_DEV_INFO=")) {
-                                  for (String part : cookies.split(";")) {
-                                      part = part.trim();
-                                      if (part.startsWith("OAUTH_DEV_INFO=")) {
-                                          oauthUrl += "&dev_info=" + part.substring("OAUTH_DEV_INFO=".length());
-                                          break;
-                                      }
-                                  }
-                              }
-                              Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(oauthUrl));
-                              startActivity(intent);
-                              return true;
-                          }
-                          return super.shouldOverrideUrlLoading(view, request);
-                      }
-
-                      public void onPageFinished(WebView view, String url) {
-                          super.onPageFinished(view, url);
-                          String js = "window.print = function() { AndroidNative.printPage(); };" +
-                                      "document.addEventListener('click', function(e) {" +
-                                      "  var a = e.target.closest('a');" +
-                                      "  if (a && a.href && (a.href.startsWith('data:') || a.href.startsWith('blob:'))) {" +
-                                      "    e.preventDefault();" +
-                                      "    var fname = a.getAttribute('download') || '';" +
-                                      "    if (a.href.startsWith('data:')) {" +
-                                      "      if (!fname) {" +
-                                      "        if (a.href.startsWith('data:image/jpeg')) fname = 'ID_Card_KILAT.jpg';" +
-                                      "        else if (a.href.startsWith('data:image/')) fname = 'ID_Card_KILAT.png';" +
-                                      "        else fname = 'Dokumen_KILAT.pdf';" +
-                                      "      }" +
-                                      "      AndroidNative.saveBase64File(a.href, fname);" +
-                                      "    } else {" +
-                                      "      fetch(a.href).then(r => r.blob()).then(b => {" +
-                                      "        if (!fname) {" +
-                                      "          if (b.type.includes('jpeg')) fname = 'ID_Card_KILAT.jpg';" +
-                                      "          else if (b.type.includes('image')) fname = 'ID_Card_KILAT.png';" +
-                                      "          else if (b.type.includes('word') || b.type.includes('document')) fname = 'format_surat_ijin.docx';" +
-                                      "          else fname = 'Dokumen_KILAT.pdf';" +
-                                      "        }" +
-                                      "        var reader = new FileReader();" +
-                                      "        reader.onloadend = function() { AndroidNative.saveBase64File(reader.result, fname); };" +
-                                      "        reader.readAsDataURL(b);" +
-                                      "      });" +
-                                      "    }" +
-                                      "  }" +
-                                      "}, true);";
-                          view.evaluateJavascript(js, null);
-                      }
-                  });
-
-                  webView.setWebChromeClient(new WebChromeClient() {
-                      public void onPermissionRequest(final PermissionRequest request) {
-                          runOnUiThread(() -> request.grant(request.getResources()));
-                      }
-
-                      public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback callback) {
-                          callback.invoke(origin, true, false);
-                      }
-                  });
-
-                  webView.setDownloadListener(new DownloadListener() {
-                      public void onDownloadStart(String url, String userAgent, String contentDisposition, String mimetype, long contentLength) {
-                          String defaultName = URLUtil.guessFileName(url, contentDisposition, mimetype);
-                          if (url.toLowerCase().contains(".docx") && defaultName.endsWith(".html")) {
-                              defaultName = defaultName.replace(".html", ".docx");
-                          }
-                          final String finalName = defaultName;
-                          runOnUiThread(() -> Toast.makeText(MainActivity.this, "Mengunduh " + finalName + "...", Toast.LENGTH_SHORT).show());
-                          String js = "fetch('" + url + "', { credentials: 'include' })" +
-                                      ".then(r => {" +
-                                      "  var disp = r.headers.get('content-disposition');" +
-                                      "  var name = '" + finalName + "';" +
-                                      "  if (disp && disp.includes('filename=')) {" +
-                                      "    name = disp.split('filename=')[1].replace(/[\"']/g, '').trim();" +
-                                      "  }" +
-                                      "  return r.blob().then(b => ({ blob: b, name: name }));" +
-                                      "})" +
-                                      ".then(obj => {" +
-                                      "  var reader = new FileReader();" +
-                                      "  reader.onloadend = function() { AndroidNative.saveBase64File(reader.result, obj.name); };" +
-                                      "  reader.readAsDataURL(obj.blob);" +
-                                      "});";
-                          webView.evaluateJavascript(js, null);
-                      }
-                  });
-
-                  handleOAuthDeepLink(getIntent());
-              }
-          }
-          EOF
-
-          # 4. Buat & Pasang Kunci Permanen (kilat.jks)
-          if [ ! -f "../kilat.jks" ]; then
-            keytool -genkeypair -v -keystore ../kilat.jks -keyalg RSA -keysize 2048 -validity 10000 -alias kilatkey -storepass kilat12345 -keypass kilat12345 -dname "CN=Dispersip, OU=IT, O=Dispersip, L=Surakarta, ST=Jawa Tengah, C=ID"
-          fi
-
-          cat << 'EOF' >> android/app/build.gradle
-
-          android {
-              defaultConfig {
-                  versionCode 3
-                  versionName "1.2"
-              }
-              signingConfigs {
-                  release {
-                      storeFile file("../../../kilat.jks")
-                      storePassword "kilat12345"
-                      keyAlias "kilatkey"
-                      keyPassword "kilat12345"
-                  }
-              }
-              buildTypes {
-                  release {
-                      signingConfig signingConfigs.release
-                      minifyEnabled false
-                  }
-              }
-          }
-          EOF
-
-          cd android
-          chmod +x gradlew
-          ./gradlew assembleRelease
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: aplikasi-kilat-android
-          path: app-project/android/app/build/outputs/apk/release/app-release.apk
+public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+String url = request.getUrl().toString();
+if (url.contains("oauth/google") || url.contains("sw-google.php")) {
+String sep = url.contains("?") ? "&" : "?";
+String oauthUrl = url + sep + "from_app=1";
+String cookies = CookieManager.getInstance().getCookie(url);
+if (cookies != null && cookies.contains("OAUTH_DEV_INFO=")) {
+for (String p : cookies.split(";")) {
+p = p.trim();
+if (p.startsWith("OAUTH_DEV_INFO=")) {
+oauthUrl += "&dev_info=" + p.substring("OAUTH_DEV_INFO=".length());
+break;
+}
+}
+}
+startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(oauthUrl)));
+return true;
+}
+return super.shouldOverrideUrlLoading(view, request);
+}
+public void onPageFinished(WebView view, String url) {
+super.onPageFinished(view, url);
+String js = "window.print=function(){AndroidNative.printPage();};" +
+"document.addEventListener('click',function(e){" +
+"var a=e.target.closest('a');" +
+"if(a&&a.href&&(a.href.startsWith('data:')||a.href.startsWith('blob:'))){" +
+"e.preventDefault();" +
+"var fn=a.getAttribute('download')||'';" +
+"if(a.href.startsWith('data:')){" +
+"if(!fn)fn=a.href.startsWith('data:image/')?'ID_Card_KILAT.png':'Dokumen_KILAT.pdf';" +
+"AndroidNative.saveBase64File(a.href,fn);" +
+"}else{" +
+"fetch(a.href).then(r=>r.blob()).then(b=>{" +
+"if(!fn)fn=b.type.includes('image')?'ID_Card_KILAT.png':(b.type.includes('word')?'format_surat_ijin.docx':'Dokumen_KILAT.pdf');" +
+"var rd=new FileReader();rd.onloadend=function(){AndroidNative.saveBase64File(rd.result,fn);};rd.readAsDataURL(b);" +
+"});}}},true);";
+view.evaluateJavascript(js, null);
+}
+});
+webView.setWebChromeClient(new WebChromeClient() {
+public void onPermissionRequest(final PermissionRequest req) {
+runOnUiThread(() -> req.grant(req.getResources()));
+}
+public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback cb) {
+cb.invoke(origin, true, false);
+}
+});
+webView.setDownloadListener(new DownloadListener() {
+public void onDownloadStart(String url, String ua, String cd, String mime, long len) {
+String def = URLUtil.guessFileName(url, cd, mime);
+if (url.toLowerCase().contains(".docx") && def.endsWith(".html")) def = def.replace(".html", ".docx");
+final String fn = def;
+runOnUiThread(() -> Toast.makeText(MainActivity.this, "Mengunduh " + fn + "...", Toast.LENGTH_SHORT).show());
+String js = "fetch('" + url + "',{credentials:'include'}).then(r=>{" +
+"var d=r.headers.get('content-disposition');var n='" + fn + "';" +
+"if(d&&d.includes('filename='))n=d.split('filename=')[1].replace(/["']/g,'').trim();" +
+"return r.blob().then(b=>({b:b,n:n}));}).then(o=>{" +
+"var rd=new FileReader();rd.onloadend=function(){AndroidNative.saveBase64File(rd.result,o.n);};rd.readAsDataURL(o.b);});";
+webView.evaluateJavascript(js, null);
+}
+});
+handleOAuthDeepLink(getIntent());
+}
+}
+EOF
+if [ ! -f "../kilat.jks" ]; then
+keytool -genkeypair -v -keystore ../kilat.jks -keyalg RSA -keysize 2048 -validity 10000 -alias kilatkey -storepass kilat12345 -keypass kilat12345 -dname "CN=Dispersip, OU=IT, O=Dispersip, L=Surakarta, ST=Jawa Tengah, C=ID"
+fi
+cat << 'EOF' >> android/app/build.gradle
+android {
+defaultConfig {
+versionCode 3
+versionName "1.2"
+}
+signingConfigs {
+release {
+storeFile file("../../../kilat.jks")
+storePassword "kilat12345"
+keyAlias "kilatkey"
+keyPassword "kilat12345"
+}
+}
+buildTypes {
+release {
+signingConfig signingConfigs.release
+minifyEnabled false
+}
+}
+}
+EOF
+cd android
+chmod +x gradlew
+./gradlew assembleRelease
+- name: Upload APK
+uses: actions/upload-artifact@v4
+with:
+name: aplikasi-kilat-android
+path: app-project/android/app/build/outputs/apk/release/app-release.apk
