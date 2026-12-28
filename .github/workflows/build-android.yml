@@ -13,7 +13,7 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '21'
-      - name: Generate & Build Android APK
+      - name: Generate and Build Android APK
         run: |
           mkdir -p app-project/public
           cd app-project
@@ -21,32 +21,209 @@ jobs:
           npm init -y
           npm install @capacitor/core @capacitor/cli @capacitor/android
           npx cap init "KILAT" "com.dispersip.app" --web-dir="public"
+
           cat << 'EOF' > capacitor.config.json
           {
             "appId": "com.dispersip.app",
             "appName": "KILAT",
             "webDir": "public",
-            "overrideUserAgent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36",
+            "overrideUserAgent": "Mozilla/5.0 (Linux; Android 13; SM-G991B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36",
             "server": {
               "url": "https://dispersip.ueuo.com",
               "cleartext": true,
               "allowNavigation": [
-                "dispersip.ueuo.com",
-                "dispersipsurakarta.ueuo.com",
+                "https://dispersip.ueuo.com",
+                "https://dispersipsurakarta.ueuo.com",
                 "*.ueuo.com",
-                "dispersip.byethost7.com",
+                "https://dispersip.byethost7.com",
                 "*.byethost7.com",
-                "dispersip.unaux.com",
+                "https://dispersip.unaux.com",
                 "*.unaux.com",
-                "dispersip.site.je",
-                "*.site.je",
-                "https://google.com",
-                "*.google.com"
+                "https://dispersip.site.je",
+                "*.site.je"
               ]
             }
           }
           EOF
+
           npx cap add android
+
+          if [ -f "../icon.png" ]; then
+            for dir in android/app/src/main/res/mipmap-*; do
+              cp ../icon.png "$dir/ic_launcher.png"
+              cp ../icon.png "$dir/ic_launcher_round.png"
+              cp ../icon.png "$dir/ic_launcher_foreground.png"
+            done
+          fi
+
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          sed -i 's/<uses-permission android:name="android.permission.INTERNET" \/>/<uses-permission android:name="android.permission.INTERNET" \/>\n    <uses-permission android:name="android.permission.CAMERA" \/>\n    <uses-permission android:name="android.permission.RECORD_AUDIO" \/>\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" \/>\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" \/>\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" \/>\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" \/>\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" \/>\n    <uses-feature android:name="android.hardware.camera" android:required="false" \/>\n    <uses-feature android:name="android.hardware.location.gps" android:required="false" \/>/' $MANIFEST
+
+          MAIN_ACT=$(find android/app/src/main/java -name "MainActivity.java")
+          cat << 'EOF' > $MAIN_ACT
+          package com.dispersip.app;
+
+          import android.Manifest;
+          import android.app.DownloadManager;
+          import android.content.Context;
+          import android.content.Intent;
+          import android.media.MediaScannerConnection;
+          import android.net.Uri;
+          import android.os.Environment;
+          import android.print.PrintAttributes;
+          import android.print.PrintDocumentAdapter;
+          import android.print.PrintManager;
+          import android.util.Base64;
+          import android.webkit.CookieManager;
+          import android.webkit.DownloadListener;
+          import android.webkit.GeolocationPermissions;
+          import android.webkit.JavascriptInterface;
+          import android.webkit.PermissionRequest;
+          import android.webkit.URLUtil;
+          import android.webkit.WebChromeClient;
+          import android.webkit.WebResourceRequest;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import android.widget.Toast;
+          import androidx.core.app.ActivityCompat;
+          import com.getcapacitor.BridgeActivity;
+          import com.getcapacitor.BridgeWebViewClient;
+          import java.io.File;
+          import java.io.FileOutputStream;
+
+          public class MainActivity extends BridgeActivity {
+              @Override
+              public void onStart() {
+                  super.onStart();
+
+                  String[] permissions = {
+                      Manifest.permission.CAMERA,
+                      Manifest.permission.ACCESS_FINE_LOCATION,
+                      Manifest.permission.ACCESS_COARSE_LOCATION,
+                      Manifest.permission.WRITE_EXTERNAL_STORAGE,
+                      Manifest.permission.READ_EXTERNAL_STORAGE
+                  };
+                  ActivityCompat.requestPermissions(this, permissions, 100);
+
+                  WebView webView = this.bridge.getWebView();
+                  WebSettings settings = webView.getSettings();
+                  settings.setJavaScriptEnabled(true);
+                  settings.setDomStorageEnabled(true);
+                  settings.setGeolocationEnabled(true);
+                  settings.setMediaPlaybackRequiresUserGesture(false);
+                  settings.setAllowFileAccess(true);
+                  settings.setAllowContentAccess(true);
+
+                  webView.addJavascriptInterface(new Object() {
+                      @JavascriptInterface
+                      public void saveBase64File(String base64Data, String fileName) {
+                          try {
+                              String pureBase64 = base64Data.substring(base64Data.indexOf(",") + 1);
+                              byte[] fileBytes = Base64.decode(pureBase64, Base64.DEFAULT);
+                              File downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+                              if (!downloadsDir.exists()) downloadsDir.mkdirs();
+                              File file = new File(downloadsDir, fileName);
+                              FileOutputStream fos = new FileOutputStream(file);
+                              fos.write(fileBytes);
+                              fos.flush();
+                              fos.close();
+                              MediaScannerConnection.scanFile(MainActivity.this, new String[]{file.getAbsolutePath()}, null, null);
+                              runOnUiThread(() -> Toast.makeText(MainActivity.this, "Tersimpan di Downloads: " + fileName, Toast.LENGTH_LONG).show());
+                          } catch (Exception e) {
+                              runOnUiThread(() -> Toast.makeText(MainActivity.this, "Gagal menyimpan: " + e.getMessage(), Toast.LENGTH_SHORT).show());
+                          }
+                      }
+
+                      @JavascriptInterface
+                      public void printPage() {
+                          runOnUiThread(() -> {
+                              PrintManager printManager = (PrintManager) getSystemService(Context.PRINT_SERVICE);
+                              PrintDocumentAdapter printAdapter = webView.createPrintDocumentAdapter("Dokumen_KILAT");
+                              printManager.print("Dokumen_KILAT", printAdapter, new PrintAttributes.Builder().build());
+                          });
+                      }
+                  }, "AndroidNative");
+                           webView.setWebViewClient(new BridgeWebViewClient(this.bridge) {
+                      @Override
+                      public void onPageFinished(WebView view, String url) {
+                          super.onPageFinished(view, url);
+                          String js = "window.print = function() { AndroidNative.printPage(); };" +
+                                      "document.addEventListener('click', function(e) {" +
+                                      "  var a = e.target.closest('a');" +
+                                      "  if (a && a.href && (a.href.startsWith('data:') || a.href.startsWith('blob:'))) {" +
+                                      "    e.preventDefault();" +
+                                      "    var fname = a.getAttribute('download') || 'Dokumen_KILAT.pdf';" +
+                                      "    if (a.href.startsWith('data:')) {" +
+                                      "      AndroidNative.saveBase64File(a.href, fname);" +
+                                      "    } else {" +
+                                      "      fetch(a.href).then(r => r.blob()).then(b => {" +
+                                      "        var reader = new FileReader();" +
+                                      "        reader.onloadend = function() { AndroidNative.saveBase64File(reader.result, fname); };" +
+                                      "        reader.readAsDataURL(b);" +
+                                      "      });" +
+                                      "    }" +
+                                      "  }" +
+                                      "}, true);";
+                          view.evaluateJavascript(js, null);
+                      }
+
+                      @Override
+                      public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                          String url = request.getUrl().toString();
+                          if (url.contains("https://google.com")) {
+                              Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                              startActivity(intent);
+                              return true;
+                          }
+                          return super.shouldOverrideUrlLoading(view, request);
+                      }
+                  });
+
+                  webView.setWebChromeClient(new WebChromeClient() {
+                      public void onPermissionRequest(final PermissionRequest request) {
+                          runOnUiThread(() -> request.grant(request.getResources()));
+                      }
+
+                      public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback callback) {
+                          callback.invoke(origin, true, false);
+                      }
+                  });
+
+                  webView.setDownloadListener(new DownloadListener() {
+                      public void onDownloadStart(String url, String userAgent, String contentDisposition, String mimetype, long contentLength) {
+                          if (url.startsWith("data:") || url.startsWith("blob:")) {
+                              String fileName = URLUtil.guessFileName(url, contentDisposition, mimetype);
+                              String js = "fetch('" + url + "').then(r => r.blob()).then(b => {" +
+                                          "  var reader = new FileReader();" +
+                                          "  reader.onloadend = function() { AndroidNative.saveBase64File(reader.result, '" + fileName + "'); };" +
+                                          "  reader.readAsDataURL(b);" +
+                                          "});";
+                              webView.evaluateJavascript(js, null);
+                              return;
+                          }
+                          try {
+                              DownloadManager.Request request = new DownloadManager.Request(Uri.parse(url));
+                              request.setMimeType(mimetype);
+                              String cookies = CookieManager.getInstance().getCookie(url);
+                              request.addRequestHeader("cookie", cookies);
+                              request.addRequestHeader("User-Agent", userAgent);
+                              String fileName = URLUtil.guessFileName(url, contentDisposition, mimetype);
+                              request.setTitle(fileName);
+                              request.allowScanningByMediaScanner();
+                              request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                              request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName);
+                              DownloadManager dm = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+                              dm.enqueue(request);
+                              Toast.makeText(getApplicationContext(), "Mengunduh " + fileName, Toast.LENGTH_LONG).show();
+                          } catch (Exception e) {
+                              Toast.makeText(getApplicationContext(), "Gagal mengunduh file", Toast.LENGTH_SHORT).show();
+                          }
+                      }
+                  });
+              }
+          }
+          EOF
+
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug
