@@ -13,7 +13,7 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '21'
-      - name: Generate and Build Android APK
+      - name: Generate and Build Release Android APK
         run: |
           mkdir -p app-project/public
           cd app-project
@@ -50,7 +50,7 @@ jobs:
 
           npx cap add android
 
-          # Ganti ikon aplikasi sepenuhnya dengan icon.png
+          # 1. Ganti ikon aplikasi sepenuhnya dengan icon.png
           if [ -f "../icon.png" ]; then
             rm -rf android/app/src/main/res/mipmap-anydpi-v26
             for dir in android/app/src/main/res/mipmap-*; do
@@ -60,9 +60,11 @@ jobs:
             done
           fi
 
+          # 2. Tambahkan izin Kamera, GPS, Audio, dan Penyimpanan
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           sed -i 's/<uses-permission android:name="android.permission.INTERNET" \/>/<uses-permission android:name="android.permission.INTERNET" \/>\n    <uses-permission android:name="android.permission.CAMERA" \/>\n    <uses-permission android:name="android.permission.RECORD_AUDIO" \/>\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" \/>\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" \/>\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" \/>\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" \/>\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" \/>\n    <uses-feature android:name="android.hardware.camera" android:required="false" \/>\n    <uses-feature android:name="android.hardware.location.gps" android:required="false" \/>/' $MANIFEST
 
+          # 3. Pasang konfigurasi WebView (Kamera, GPS, Download .docx/ID Card, Cetak PDF, User-Agent asli)
           MAIN_ACT=$(find android/app/src/main/java -name "MainActivity.java")
           cat << 'EOF' > $MAIN_ACT
           package com.dispersip.app;
@@ -147,11 +149,7 @@ jobs:
                           runOnUiThread(() -> {
                               PrintManager printManager = (PrintManager) getSystemService(Context.PRINT_SERVICE);
                               PrintDocumentAdapter printAdapter = webView.createPrintDocumentAdapter("Dokumen_KILAT");
-                              printManager.print("Dokumen_KILAT", printAdapter, new PrintAttributes.Builder().build());
-                          });
-                      }
-                  }, "AndroidNative");
-                  webView.setWebViewClient(new BridgeWebViewClient(this.bridge) {
+                            webView.setWebViewClient(new BridgeWebViewClient(this.bridge) {
                       public void onPageFinished(WebView view, String url) {
                           super.onPageFinished(view, url);
                           String js = "window.print = function() { AndroidNative.printPage(); };" +
@@ -225,11 +223,40 @@ jobs:
           }
           EOF
 
+          # 4. Pasang Kunci Permanen (kilat.jks) & Versi Aplikasi agar tidak bentrok saat update
+          cat << 'EOF' >> android/app/build.gradle
+
+          android {
+              defaultConfig {
+                  versionCode 2
+                  versionName "1.1"
+              }
+              signingConfigs {
+                  release {
+                      storeFile file("../../../kilat.jks")
+                      storePassword "kilat12345"
+                      keyAlias "kilatkey"
+                      keyPassword "kilat12345"
+                  }
+              }
+              buildTypes {
+                  release {
+                      signingConfig signingConfigs.release
+                      minifyEnabled false
+                  }
+              }
+          }
+          EOF
+
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleRelease
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: aplikasi-kilat-android
-          path: app-project/android/app/build/outputs/apk/debug/app-debug.apk          
+          path: app-project/android/app/build/outputs/apk/release/app-release.apk
+                              printManager.print("Dokumen_KILAT", printAdapter, new PrintAttributes.Builder().build());
+                          });
+                      }
+                  }, "AndroidNative");
