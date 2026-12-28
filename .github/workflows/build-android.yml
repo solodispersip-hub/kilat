@@ -236,13 +236,13 @@ jobs:
                   versionName "1.1"
               }
               signingConfigs {
-                  release {
-                      storeFile file("../../../kilat.jks")
-                      storePassword "kilat12345"
-                      keyAlias "kilatkey"
-                      keyPassword "kilat12345"
-                  }
-              }
+               release {
+                   storeFile file("../../kilat.jks")
+                   storePassword "kilat12345"
+                   keyAlias "kilatkey"
+                   keyPassword "kilat12345"
+               }
+           }
               buildTypes {
                   release {
                       signingConfig signingConfigs.release
