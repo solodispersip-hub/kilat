@@ -1,0 +1,9 @@
+{
+  "appId": "com.dispersip.app",
+  "appName": "KILAT",
+  "webDir": "public",
+  "server": {
+    "url": "https://dispersip.ueuo.com",
+    "cleartext": true
+  }
+}
