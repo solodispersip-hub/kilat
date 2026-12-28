@@ -15,12 +15,13 @@ jobs:
           java-version: '21'
       - name: Build Debug APK
         run: |
-          CONFIG_PATH=$(find . -name "capacitor.config.json" | head -n 1)
-          PROJECT_DIR=$(dirname "$CONFIG_PATH")
+          ANDROID_DIR=$(find . -name "gradlew" | head -n 1 | xargs dirname)
+          PROJECT_DIR=$(dirname "$ANDROID_DIR")
           cd "$PROJECT_DIR"
           mkdir -p public
           touch public/index.html
-          npm install
+          npm init -y
+          npm install @capacitor/core @capacitor/cli @capacitor/android
           npx cap sync android
           cd android
           chmod +x gradlew
