@@ -149,7 +149,11 @@ jobs:
                           runOnUiThread(() -> {
                               PrintManager printManager = (PrintManager) getSystemService(Context.PRINT_SERVICE);
                               PrintDocumentAdapter printAdapter = webView.createPrintDocumentAdapter("Dokumen_KILAT");
-                            webView.setWebViewClient(new BridgeWebViewClient(this.bridge) {
+                              printManager.print("Dokumen_KILAT", printAdapter, new PrintAttributes.Builder().build());
+                          });
+                      }
+                  }, "AndroidNative");
+          webView.setWebViewClient(new BridgeWebViewClient(this.bridge) {
                       public void onPageFinished(WebView view, String url) {
                           super.onPageFinished(view, url);
                           String js = "window.print = function() { AndroidNative.printPage(); };" +
@@ -256,7 +260,3 @@ jobs:
         with:
           name: aplikasi-kilat-android
           path: app-project/android/app/build/outputs/apk/release/app-release.apk
-                              printManager.print("Dokumen_KILAT", printAdapter, new PrintAttributes.Builder().build());
-                          });
-                      }
-                  }, "AndroidNative");
