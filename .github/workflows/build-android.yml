@@ -181,8 +181,8 @@ jobs:
                       public void printPage() {
                           runOnUiThread(() -> {
                               PrintManager pm = (PrintManager) getSystemService(Context.PRINT_SERVICE);
-                              PrintDocumentAdapter pa = webView.createPrintDocumentAdapter("Dokumen_KILAT");
-                              pm.print("Dokumen_KILAT", pa, new PrintAttributes.Builder().build());
+                              PrintDocumentAdapter pa = webView.createPrintDocumentAdapter("Dokumen_Kilat");
+                              pm.print("Dokumen_Kilat", pa, new PrintAttributes.Builder().build());
                           });
                       }
                   }, "AndroidNative");
@@ -218,11 +218,11 @@ jobs:
                                       "e.preventDefault();" +
                                       "var fn=a.getAttribute('download')||'';" +
                                       "if(a.href.startsWith('data:')){" +
-                                      "if(!fn)fn=a.href.startsWith('data:image/')?'ID_Card_KILAT.png':'Dokumen_KILAT.pdf';" +
+                                      "if(!fn)fn=a.href.startsWith('data:image/')?'ID_Card_Kilat.png':'Dokumen_Kilat.pdf';" +
                                       "AndroidNative.saveBase64File(a.href,fn);" +
                                       "}else{" +
                                       "fetch(a.href).then(r=>r.blob()).then(b=>{" +
-                                      "if(!fn)fn=b.type.includes('image')?'ID_Card_KILAT.png':(b.type.includes('word')?'format_surat_ijin.docx':'Dokumen_KILAT.pdf');" +
+                                      "if(!fn)fn=b.type.includes('image')?'ID_Card_Kilat.png':(b.type.includes('word')?'format_surat_ijin.docx':'Dokumen_Kilat.pdf');" +
                                       "var rd=new FileReader();rd.onloadend=function(){AndroidNative.saveBase64File(rd.result,fn);};rd.readAsDataURL(b);" +
                                       "});}}},true);";
                           view.evaluateJavascript(js, null);
@@ -266,8 +266,8 @@ jobs:
 
           android {
               defaultConfig {
-                  versionCode 3
-                  versionName "1.2"
+                  versionCode 4
+                  versionName "1.3"
               }
               signingConfigs {
                   release {
@@ -289,8 +289,10 @@ jobs:
           cd android
           chmod +x gradlew
           ./gradlew assembleRelease
-      - name: Upload APK
+      - name: Upload APK and Keystore
         uses: actions/upload-artifact@v4
         with:
           name: aplikasi-kilat-android
-          path: app-project/android/app/build/outputs/apk/release/app-release.apk          
+          path: |
+            app-project/android/app/build/outputs/apk/release/app-release.apk
+            kilat.jks          
