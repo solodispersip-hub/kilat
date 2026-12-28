@@ -27,23 +27,19 @@ jobs:
             "appId": "com.dispersip.app",
             "appName": "KILAT",
             "webDir": "public",
-            "overrideUserAgent": "Mozilla/5.0 (Linux; Android 13; SM-G991B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36",
             "server": {
-              "url": "https://dispersip.ueuo.com",
+              "url": "https://ueuo.com",
               "cleartext": true,
               "allowNavigation": [
-                "https://dispersip.ueuo.com",
-                "https://dispersipsurakarta.ueuo.com",
+                "https://ueuo.com",
+                "https://ueuo.com",
                 "*.ueuo.com",
-                "https://dispersip.byethost7.com",
+                "https://byethost7.com",
                 "*.byethost7.com",
-                "https://dispersip.unaux.com",
+                "https://unaux.com",
                 "*.unaux.com",
-                "https://dispersip.site.je",
-                "*.site.je",
-                "https://google.com",
-                "*.google.com",
-                "*.googleusercontent.com"
+                "dispersip.site.je",
+                "*.site.je"
               ]
             }
           }
@@ -67,8 +63,11 @@ jobs:
           package com.dispersip.app;
 
           import android.Manifest;
+          import android.app.DownloadManager;
           import android.content.Context;
+          import android.content.Intent;
           import android.media.MediaScannerConnection;
+          import android.net.Uri;
           import android.os.Environment;
           import android.print.PrintAttributes;
           import android.print.PrintDocumentAdapter;
@@ -81,6 +80,7 @@ jobs:
           import android.webkit.PermissionRequest;
           import android.webkit.URLUtil;
           import android.webkit.WebChromeClient;
+          import android.webkit.WebResourceRequest;
           import android.webkit.WebSettings;
           import android.webkit.WebView;
           import android.widget.Toast;
@@ -91,6 +91,7 @@ jobs:
           import java.io.FileOutputStream;
 
           public class MainActivity extends BridgeActivity {
+              @Override
               public void onStart() {
                   super.onStart();
 
@@ -112,15 +113,9 @@ jobs:
                   settings.setAllowFileAccess(true);
                   settings.setAllowContentAccess(true);
 
-                  // 1. Kunci skala font 100% agar tampilan tidak kebesaran & berantakan
-                  settings.setTextZoom(100);
-                  settings.setUseWideViewPort(true);
-                  settings.setLoadWithOverviewMode(true);
-
-                  // 2. Izinkan cookie pihak ketiga & User-Agent penuh untuk Login Google di dalam aplikasi
-                  settings.setUserAgentString("Mozilla/5.0 (Linux; Android 13; SM-G991B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36");
-                  CookieManager.getInstance().setAcceptCookie(true);
-                  CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true);
+                  // Pertahankan model HP asli pengguna, hanya hapus penanda WebView ("; wv")
+                  String defaultUA = settings.getUserAgentString();
+                  settings.setUserAgentString(defaultUA.replace("; wv)", ")"));
 
                   webView.addJavascriptInterface(new Object() {
                       @JavascriptInterface
@@ -151,31 +146,20 @@ jobs:
                           });
                       }
                   }, "AndroidNative");
-                            webView.setWebViewClient(new BridgeWebViewClient(this.bridge) {
+          webView.setWebViewClient(new BridgeWebViewClient(this.bridge) {
+                      @Override
                       public void onPageFinished(WebView view, String url) {
                           super.onPageFinished(view, url);
-                          // Deteksi otomatis ekstensi gambar ID Card (.png/.jpg) & dokumen
                           String js = "window.print = function() { AndroidNative.printPage(); };" +
                                       "document.addEventListener('click', function(e) {" +
                                       "  var a = e.target.closest('a');" +
                                       "  if (a && a.href && (a.href.startsWith('data:') || a.href.startsWith('blob:'))) {" +
                                       "    e.preventDefault();" +
-                                      "    var fname = a.getAttribute('download') || '';" +
+                                      "    var fname = a.getAttribute('download') || 'Dokumen_KILAT.pdf';" +
                                       "    if (a.href.startsWith('data:')) {" +
-                                      "      if (!fname) {" +
-                                      "        if (a.href.startsWith('data:image/jpeg')) fname = 'ID_Card_KILAT.jpg';" +
-                                      "        else if (a.href.startsWith('data:image/')) fname = 'ID_Card_KILAT.png';" +
-                                      "        else fname = 'Dokumen_KILAT.pdf';" +
-                                      "      }" +
                                       "      AndroidNative.saveBase64File(a.href, fname);" +
                                       "    } else {" +
                                       "      fetch(a.href).then(r => r.blob()).then(b => {" +
-                                      "        if (!fname) {" +
-                                      "          if (b.type.includes('jpeg')) fname = 'ID_Card_KILAT.jpg';" +
-                                      "          else if (b.type.includes('image')) fname = 'ID_Card_KILAT.png';" +
-                                      "          else if (b.type.includes('word') || b.type.includes('document')) fname = 'format_surat_ijin.docx';" +
-                                      "          else fname = 'Dokumen_KILAT.pdf';" +
-                                      "        }" +
                                       "        var reader = new FileReader();" +
                                       "        reader.onloadend = function() { AndroidNative.saveBase64File(reader.result, fname); };" +
                                       "        reader.readAsDataURL(b);" +
@@ -184,6 +168,17 @@ jobs:
                                       "  }" +
                                       "}, true);";
                           view.evaluateJavascript(js, null);
+                      }
+
+                      @Override
+                      public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                          String url = request.getUrl().toString();
+                          if (url.contains("https://google.com")) {
+                              Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                              startActivity(intent);
+                              return true;
+                          }
+                          return super.shouldOverrideUrlLoading(view, request);
                       }
                   });
 
@@ -197,30 +192,35 @@ jobs:
                       }
                   });
 
-                  // Unduh file .docx & .pdf menggunakan sesi cookie WebView agar tidak berubah jadi .html
                   webView.setDownloadListener(new DownloadListener() {
                       public void onDownloadStart(String url, String userAgent, String contentDisposition, String mimetype, long contentLength) {
-                          String defaultName = URLUtil.guessFileName(url, contentDisposition, mimetype);
-                          if (url.toLowerCase().contains(".docx") && defaultName.endsWith(".html")) {
-                              defaultName = defaultName.replace(".html", ".docx");
+                          if (url.startsWith("data:") || url.startsWith("blob:")) {
+                              String fileName = URLUtil.guessFileName(url, contentDisposition, mimetype);
+                              String js = "fetch('" + url + "').then(r => r.blob()).then(b => {" +
+                                          "  var reader = new FileReader();" +
+                                          "  reader.onloadend = function() { AndroidNative.saveBase64File(reader.result, '" + fileName + "'); };" +
+                                          "  reader.readAsDataURL(b);" +
+                                          "});";
+                              webView.evaluateJavascript(js, null);
+                              return;
                           }
-                          final String finalName = defaultName;
-                          runOnUiThread(() -> Toast.makeText(MainActivity.this, "Mengunduh " + finalName + "...", Toast.LENGTH_SHORT).show());
-                          String js = "fetch('" + url + "', { credentials: 'include' })" +
-                                      ".then(r => {" +
-                                      "  var disp = r.headers.get('content-disposition');" +
-                                      "  var name = '" + finalName + "';" +
-                                      "  if (disp && disp.includes('filename=')) {" +
-                                      "    name = disp.split('filename=')[1].replace(/[\"']/g, '').trim();" +
-                                      "  }" +
-                                      "  return r.blob().then(b => ({ blob: b, name: name }));" +
-                                      "})" +
-                                      ".then(obj => {" +
-                                      "  var reader = new FileReader();" +
-                                      "  reader.onloadend = function() { AndroidNative.saveBase64File(reader.result, obj.name); };" +
-                                      "  reader.readAsDataURL(obj.blob);" +
-                                      "});";
-                          webView.evaluateJavascript(js, null);
+                          try {
+                              DownloadManager.Request request = new DownloadManager.Request(Uri.parse(url));
+                              request.setMimeType(mimetype);
+                              String cookies = CookieManager.getInstance().getCookie(url);
+                              request.addRequestHeader("cookie", cookies);
+                              request.addRequestHeader("User-Agent", userAgent);
+                              String fileName = URLUtil.guessFileName(url, contentDisposition, mimetype);
+                              request.setTitle(fileName);
+                              request.allowScanningByMediaScanner();
+                              request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                              request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName);
+                              DownloadManager dm = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+                              dm.enqueue(request);
+                              Toast.makeText(getApplicationContext(), "Mengunduh " + fileName, Toast.LENGTH_LONG).show();
+                          } catch (Exception e) {
+                              Toast.makeText(getApplicationContext(), "Gagal mengunduh file", Toast.LENGTH_SHORT).show();
+                          }
                       }
                   });
               }
