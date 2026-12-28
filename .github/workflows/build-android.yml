@@ -13,16 +13,26 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '21'
-      - name: Build Debug APK
+      - name: Generate & Build Android APK
         run: |
-          ANDROID_DIR=$(find . -name "gradlew" | head -n 1 | xargs dirname)
-          PROJECT_DIR=$(dirname "$ANDROID_DIR")
-          cd "$PROJECT_DIR"
-          mkdir -p public
-          touch public/index.html
+          mkdir -p app-project/public
+          cd app-project
+          echo "<h1>KILAT</h1>" > public/index.html
           npm init -y
           npm install @capacitor/core @capacitor/cli @capacitor/android
-          npx cap sync android
+          npx cap init "KILAT" "com.dispersip.app" --web-dir="public"
+          cat << 'EOF' > capacitor.config.json
+          {
+            "appId": "com.dispersip.app",
+            "appName": "KILAT",
+            "webDir": "public",
+            "server": {
+              "url": "https://byethost7.com",
+              "cleartext": true
+            }
+          }
+          EOF
+          npx cap add android
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug
@@ -30,4 +40,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: aplikasi-kilat-android
-          path: "**/android/app/build/outputs/apk/debug/app-debug.apk"
+          path: app-project/android/app/build/outputs/apk/debug/app-debug.apk
