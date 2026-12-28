@@ -27,7 +27,7 @@ jobs:
             "appName": "KILAT",
             "webDir": "public",
             "server": {
-              "url": "https://byethost7.com",
+              "url": "https://dispersip.ueuo.com",
               "cleartext": true
             }
           }
