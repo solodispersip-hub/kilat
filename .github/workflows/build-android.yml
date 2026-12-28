@@ -28,15 +28,15 @@ jobs:
             "appName": "KILAT",
             "webDir": "public",
             "server": {
-              "url": "https://ueuo.com",
+              "url": "https://dispersip.ueuo.com",
               "cleartext": true,
               "allowNavigation": [
-                "https://ueuo.com",
-                "https://ueuo.com",
+                "https://dispersip.ueuo.com",
+                "https://dispersipsurakarta.ueuo.com",
                 "*.ueuo.com",
-                "https://byethost7.com",
+                "https://dispersip.byethost7.com",
                 "*.byethost7.com",
-                "https://unaux.com",
+                "https://dispersip.unaux.com",
                 "*.unaux.com",
                 "dispersip.site.je",
                 "*.site.je",
@@ -228,6 +228,10 @@ jobs:
           EOF
 
           # 4. Pasang Kunci Permanen (kilat.jks) & Versi Aplikasi agar tidak bentrok saat update
+          if [ ! -f "../kilat.jks" ]; then
+            keytool -genkeypair -v -keystore ../kilat.jks -keyalg RSA -keysize 2048 -validity 10000 -alias kilatkey -storepass kilat12345 -keypass kilat12345 -dname "CN=Dispersip, OU=IT, O=Dispersip, L=Surakarta, ST=Jawa Tengah, C=ID"
+          fi
+
           cat << 'EOF' >> android/app/build.gradle
 
           android {
@@ -236,13 +240,13 @@ jobs:
                   versionName "1.1"
               }
               signingConfigs {
-               release {
-                   storeFile file("../../kilat.jks")
-                   storePassword "kilat12345"
-                   keyAlias "kilatkey"
-                   keyPassword "kilat12345"
-               }
-           }
+                  release {
+                      storeFile file("../../../kilat.jks")
+                      storePassword "kilat12345"
+                      keyAlias "kilatkey"
+                      keyPassword "kilat12345"
+                  }
+              }
               buildTypes {
                   release {
                       signingConfig signingConfigs.release
