@@ -31,18 +31,15 @@ jobs:
               "url": "https://dispersip.ueuo.com",
               "cleartext": true,
               "allowNavigation": [
-                "https://dispersip.ueuo.com",
-                "https://dispersipsurakarta.ueuo.com",
+                "dispersip.ueuo.com",
+                "dispersipsurakarta.ueuo.com",
                 "*.ueuo.com",
-                "https://dispersip.byethost7.com",
+                "dispersip.byethost7.com",
                 "*.byethost7.com",
-                "https://dispersip.unaux.com",
+                "dispersip.unaux.com",
                 "*.unaux.com",
                 "dispersip.site.je",
-                "*.site.je",
-                "https://google.com",
-                "*.google.com",
-                "*.googleusercontent.com"
+                "*.site.je"
               ]
             }
           }
@@ -60,18 +57,22 @@ jobs:
             done
           fi
 
-          # 2. Tambahkan izin Kamera, GPS, Audio, dan Penyimpanan
+          # 2. Tambahkan izin Kamera, GPS, Penyimpanan & Deep Link kilat://auth di AndroidManifest.xml
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           sed -i 's/<uses-permission android:name="android.permission.INTERNET" \/>/<uses-permission android:name="android.permission.INTERNET" \/>\n    <uses-permission android:name="android.permission.CAMERA" \/>\n    <uses-permission android:name="android.permission.RECORD_AUDIO" \/>\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" \/>\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" \/>\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" \/>\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" \/>\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" \/>\n    <uses-feature android:name="android.hardware.camera" android:required="false" \/>\n    <uses-feature android:name="android.hardware.location.gps" android:required="false" \/>/' $MANIFEST
 
-          # 3. Pasang konfigurasi WebView (Kamera, GPS, Download .docx/ID Card, Cetak PDF, User-Agent asli)
+          sed -i 's/<\/activity>/<intent-filter>\n                <action android:name="android.intent.action.VIEW" \/>\n                <category android:name="android.intent.category.DEFAULT" \/>\n                <category android:name="android.intent.category.BROWSABLE" \/>\n                <data android:scheme="kilat" android:host="auth" \/>\n            <\/intent-filter>\n        <\/activity>/' $MANIFEST
+
+          # 3. Pasang konfigurasi WebView & Deep Link Handler di MainActivity.java
           MAIN_ACT=$(find android/app/src/main/java -name "MainActivity.java")
           cat << 'EOF' > $MAIN_ACT
           package com.dispersip.app;
 
           import android.Manifest;
           import android.content.Context;
+          import android.content.Intent;
           import android.media.MediaScannerConnection;
+          import android.net.Uri;
           import android.os.Environment;
           import android.print.PrintAttributes;
           import android.print.PrintDocumentAdapter;
@@ -84,6 +85,7 @@ jobs:
           import android.webkit.PermissionRequest;
           import android.webkit.URLUtil;
           import android.webkit.WebChromeClient;
+          import android.webkit.WebResourceRequest;
           import android.webkit.WebSettings;
           import android.webkit.WebView;
           import android.widget.Toast;
@@ -94,6 +96,48 @@ jobs:
           import java.io.FileOutputStream;
 
           public class MainActivity extends BridgeActivity {
+              @Override
+              protected void onNewIntent(Intent intent) {
+                  super.onNewIntent(intent);
+                  setIntent(intent);
+                  handleOAuthDeepLink(intent);
+              }
+
+              private void handleOAuthDeepLink(Intent intent) {
+                  if (intent == null || intent.getData() == null) return;
+                  Uri data = intent.getData();
+                  if ("kilat".equals(data.getScheme()) && "auth".equals(data.getHost())) {
+                      String err = data.getQueryParameter("error");
+                      if (err != null && !err.isEmpty()) {
+                          Toast.makeText(this, err, Toast.LENGTH_LONG).show();
+                          return;
+                      }
+                      String cm = data.getQueryParameter("cm");
+                      String cc = data.getQueryParameter("cc");
+                      String dt = data.getQueryParameter("dt");
+                      if (cm != null && cc != null) {
+                          WebView webView = this.bridge.getWebView();
+                          String currentUrl = webView.getUrl();
+                          if (currentUrl == null || !currentUrl.startsWith("http")) {
+                              currentUrl = "https://dispersip.ueuo.com/";
+                          }
+                          Uri currentUri = Uri.parse(currentUrl);
+                          String baseOrigin = currentUri.getScheme() + "://" + currentUri.getHost() + "/";
+
+                          CookieManager cookieManager = CookieManager.getInstance();
+                          cookieManager.setAcceptCookie(true);
+                          String maxAge = "; path=/; max-age=157680000; SameSite=Lax";
+                          cookieManager.setCookie(baseOrigin, "COOKIES_MEMBER=" + cm + maxAge);
+                          cookieManager.setCookie(baseOrigin, "COOKIES_COOKIES=" + cc + maxAge);
+                          if (dt != null && !dt.isEmpty()) {
+                              cookieManager.setCookie(baseOrigin, "DEVICE_TOKEN=" + dt + maxAge);
+                          }
+                          cookieManager.flush();
+                          webView.loadUrl(baseOrigin);
+                      }
+                  }
+              }
+
               public void onStart() {
                   super.onStart();
 
@@ -118,7 +162,6 @@ jobs:
                   settings.setUseWideViewPort(true);
                   settings.setLoadWithOverviewMode(true);
 
-                  // Pertahankan model HP asli pengguna, hanya hapus penanda WebView
                   String defaultUA = settings.getUserAgentString();
                   settings.setUserAgentString(defaultUA.replace("; wv)", ")"));
                   CookieManager.getInstance().setAcceptCookie(true);
@@ -134,26 +177,49 @@ jobs:
                               if (!downloadsDir.exists()) downloadsDir.mkdirs();
                               File file = new File(downloadsDir, fileName);
                               FileOutputStream fos = new FileOutputStream(file);
-                              fos.write(fileBytes);
-                              fos.flush();
-                              fos.close();
-                              MediaScannerConnection.scanFile(MainActivity.this, new String[]{file.getAbsolutePath()}, null, null);
-                              runOnUiThread(() -> Toast.makeText(MainActivity.this, "Tersimpan di Downloads: " + fileName, Toast.LENGTH_LONG).show());
-                          } catch (Exception e) {
-                              runOnUiThread(() -> Toast.makeText(MainActivity.this, "Gagal menyimpan: " + e.getMessage(), Toast.LENGTH_SHORT).show());
+fos.write(fileBytes);
+fos.flush();
+fos.close();
+MediaScannerConnection.scanFile(MainActivity.this, new String[]{file.getAbsolutePath()}, null, null);
+runOnUiThread(() -> Toast.makeText(MainActivity.this, "Tersimpan di Downloads: " + fileName, Toast.LENGTH_LONG).show());
+} catch (Exception e) {
+runOnUiThread(() -> Toast.makeText(MainActivity.this, "Gagal menyimpan: " + e.getMessage(), Toast.LENGTH_SHORT).show());
+}
+}
+@JavascriptInterface
+public void printPage() {
+runOnUiThread(() -> {
+PrintManager printManager = (PrintManager) getSystemService(Context.PRINT_SERVICE);
+PrintDocumentAdapter printAdapter = webView.createPrintDocumentAdapter("Dokumen_KILAT");
+printManager.print("Dokumen_KILAT", printAdapter, new PrintAttributes.Builder().build());
+});
+}
+}, "AndroidNative");
+          webView.setWebViewClient(new BridgeWebViewClient(this.bridge) {
+                      @Override
+                      public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                          String url = request.getUrl().toString();
+                          // Tangkap tombol Masuk dengan Google -> buka di Chrome sistem dengan penanda from_app=1
+                          if (url.contains("oauth/google") || url.contains("sw-google.php")) {
+                              String sep = url.contains("?") ? "&" : "?";
+                              String oauthUrl = url + sep + "from_app=1";
+                              String cookies = CookieManager.getInstance().getCookie(url);
+                              if (cookies != null && cookies.contains("OAUTH_DEV_INFO=")) {
+                                  for (String part : cookies.split(";")) {
+                                      part = part.trim();
+                                      if (part.startsWith("OAUTH_DEV_INFO=")) {
+                                          oauthUrl += "&dev_info=" + part.substring("OAUTH_DEV_INFO=".length());
+                                          break;
+                                      }
+                                  }
+                              }
+                              Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(oauthUrl));
+                              startActivity(intent);
+                              return true;
                           }
+                          return super.shouldOverrideUrlLoading(view, request);
                       }
 
-                      @JavascriptInterface
-                      public void printPage() {
-                          runOnUiThread(() -> {
-                              PrintManager printManager = (PrintManager) getSystemService(Context.PRINT_SERVICE);
-                              PrintDocumentAdapter printAdapter = webView.createPrintDocumentAdapter("Dokumen_KILAT");
-                              printManager.print("Dokumen_KILAT", printAdapter, new PrintAttributes.Builder().build());
-                          });
-                      }
-                  }, "AndroidNative");
-          webView.setWebViewClient(new BridgeWebViewClient(this.bridge) {
                       public void onPageFinished(WebView view, String url) {
                           super.onPageFinished(view, url);
                           String js = "window.print = function() { AndroidNative.printPage(); };" +
@@ -223,11 +289,13 @@ jobs:
                           webView.evaluateJavascript(js, null);
                       }
                   });
+
+                  handleOAuthDeepLink(getIntent());
               }
           }
           EOF
 
-          # 4. Pasang Kunci Permanen (kilat.jks) & Versi Aplikasi agar tidak bentrok saat update
+          # 4. Buat & Pasang Kunci Permanen (kilat.jks)
           if [ ! -f "../kilat.jks" ]; then
             keytool -genkeypair -v -keystore ../kilat.jks -keyalg RSA -keysize 2048 -validity 10000 -alias kilatkey -storepass kilat12345 -keypass kilat12345 -dname "CN=Dispersip, OU=IT, O=Dispersip, L=Surakarta, ST=Jawa Tengah, C=ID"
           fi
@@ -236,8 +304,8 @@ jobs:
 
           android {
               defaultConfig {
-                  versionCode 2
-                  versionName "1.1"
+                  versionCode 3
+                  versionName "1.2"
               }
               signingConfigs {
                   release {
