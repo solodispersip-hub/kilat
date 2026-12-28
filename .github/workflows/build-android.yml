@@ -38,8 +38,11 @@ jobs:
                 "*.byethost7.com",
                 "https://dispersip.unaux.com",
                 "*.unaux.com",
-                "dispersip.site.je",
-                "*.site.je"
+                "https://dispersip.site.je",
+                "*.site.je",
+                "https://google.com",
+                "*.google.com",
+                "*.googleusercontent.com"
               ]
             }
           }
