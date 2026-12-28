@@ -2,12 +2,22 @@
             "appId": "com.dispersip.app",
             "appName": "KILAT",
             "webDir": "public",
+            "overrideUserAgent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36",
             "server": {
               "url": "https://dispersip.ueuo.com",
               "cleartext": true,
               "allowNavigation": [
-                "https://dispersip.ueuo.comm",
-                "*.ueuo.com"
+                "dispersip.ueuo.com",
+                "dispersipsurakarta.ueuo.com",
+                "*.ueuo.com",
+                "dispersip.byethost7.com",
+                "*.byethost7.com",
+                "dispersip.unaux.com",
+                "*.unaux.com",
+                "dispersip.site.je",
+                "*.site.je",
+                "https://google.com",
+                "*.google.com"
               ]
             }
           }
