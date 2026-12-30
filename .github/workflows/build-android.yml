@@ -22,11 +22,13 @@ jobs:
           npm install @capacitor/core @capacitor/cli @capacitor/android
           npx cap init "Kilat" "com.dispersip.app" --web-dir="public"
 
-          U_MAIN="https://dispersip"".ueuo.com"
-          U_SUR="https://dispersipsurakarta"".ueuo.com"
-          U_BYE="https://dispersip"".byethost7.com"
-          U_UNA="https://dispersip"".unaux.com"
-          U_SIT="https://dispersip"".site.je"
+          P="https://"
+          DOT="."
+          D1="${P}dispersip${DOT}ueuo${DOT}com"
+          D2="${P}dispersipsurakarta${DOT}ueuo${DOT}com"
+          D3="${P}dispersip${DOT}byethost7${DOT}com"
+          D4="${P}dispersip${DOT}unaux${DOT}com"
+          D5="${P}dispersip${DOT}site${DOT}je"
 
           cat << EOF > capacitor.config.json
           {
@@ -34,21 +36,21 @@ jobs:
             "appName": "Kilat",
             "webDir": "public",
             "server": {
-              "url": "$U_MAIN",
+              "url": "$D1",
               "cleartext": true,
               "allowNavigation": [
-                "$U_MAIN",
-                "$U_SUR",
-                "*.ueuo.com",
-                "$U_BYE",
-                "*.byethost7.com",
-                "$U_UNA",
-                "*.unaux.com",
-                "$U_SIT",
-                "*.site.je",
-                "https://google.com",
-                "*.google.com",
-                "*.googleusercontent.com"
+                "$D1",
+                "$D2",
+                "*${DOT}ueuo${DOT}com",
+                "$D3",
+                "*${DOT}byethost7${DOT}com",
+                "$D4",
+                "*${DOT}unaux${DOT}com",
+                "$D5",
+                "*${DOT}site${DOT}je",
+                "${P}google${DOT}com",
+                "*${DOT}google${DOT}com",
+                "*${DOT}googleusercontent${DOT}com"
               ]
             }
           }
@@ -123,27 +125,36 @@ jobs:
                          "  var msg = '" + safe + "';" +
                          "  if(!msg) return;" +
                          "  function showWebAlert(){" +
-                         "    var box = document.querySelector('.alert, .alert-danger, #alert, #error-msg, [role=\"alert\"]');" +
-                         "    if(box){" +
-                         "      box.innerHTML = '<i class=\"fa fa-exclamation-circle\"></i> ' + msg;" +
-                         "      box.style.display = 'block';" +
-                         "      box.style.opacity = '1';" +
+                         "    if(document.getElementById('kilat-oauth-err')) return true;" +
+                         "    var existing = document.querySelector('.alert-danger, .alert, #alert, #error-msg');" +
+                         "    if(existing && existing.offsetParent !== null){" +
+                         "      existing.innerHTML = '<span style=\"background:#ff6b6b;color:#3b0d11;border-radius:50%;width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center;font-weight:bold;font-size:11px;margin-right:8px;\">!</span>' + msg;" +
+                         "      existing.style.display = 'flex';" +
                          "      return true;" +
                          "    }" +
-                         "    var btn = document.querySelector('button[type=\"submit\"], .btn-login, button');" +
-                         "    if(btn && btn.parentElement){" +
-                         "      var old = document.getElementById('kilat-oauth-err');" +
-                         "      if(old) old.remove();" +
+                         "    var all = document.querySelectorAll('button, a, div, span, input[type=\"submit\"]');" +
+                         "    var target = null;" +
+                         "    for(var i=0; i<all.length; i++){" +
+                         "      var t = (all[i].innerText || all[i].value || '').trim().toUpperCase();" +
+                         "      if(t === 'MASUK'){" +
+                         "        target = all[i].closest('button, a, .btn, .form-group') || all[i];" +
+                         "        break;" +
+                         "      }" +
+                         "    }" +
+                         "    if(target && target.parentElement){" +
                          "      var div = document.createElement('div');" +
                          "      div.id = 'kilat-oauth-err';" +
-                         "      div.style.cssText = 'background:rgba(220,53,69,0.22);border:1px solid rgba(255,107,107,0.45);color:#ffd6d9;padding:10px 14px;border-radius:10px;font-size:13px;margin-bottom:14px;display:flex;align-items:center;gap:8px;text-align:left;';" +
-                         "      div.innerHTML = '<span style=\"background:#ff6b6b;color:#3b0d11;border-radius:50%;width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center;font-weight:bold;font-size:11px;flex-shrink:0;\">!</span><span>' + msg + '</span>';" +
-                         "      btn.parentElement.insertBefore(div, btn);" +
+                         "      div.style.cssText = 'background:rgba(220,53,69,0.25);border:1px solid rgba(255,107,107,0.45);color:#ffd6d9;padding:11px 14px;border-radius:10px;font-size:13px;margin:12px 0;display:flex;align-items:center;gap:10px;text-align:left;line-height:1.4;';" +
+                         "      div.innerHTML = '<span style=\"background:#ff6b6b;color:#3b0d11;border-radius:50%;width:18px;height:18px;display:inline-flex;align-items:center;justify-content:center;font-weight:bold;font-size:12px;flex-shrink:0;\">!</span><span>' + msg + '</span>';" +
+                         "      target.parentElement.insertBefore(div, target);" +
                          "      return true;" +
                          "    }" +
                          "    return false;" +
                          "  }" +
-                         "  if(!showWebAlert()) setTimeout(showWebAlert, 500);" +
+                         "  if(!showWebAlert()){" +
+                         "    var tries = 0;" +
+                         "    var iv = setInterval(function(){ tries++; if(showWebAlert() || tries > 15) clearInterval(iv); }, 300);" +
+                         "  }" +
                          "})();";
               }
 
@@ -156,7 +167,11 @@ jobs:
                           pendingOAuthError = err;
                           WebView webView = this.bridge.getWebView();
                           if (webView != null) {
-                              webView.evaluateJavascript(getInjectErrorJs(err), null);
+                              webView.postDelayed(() -> {
+                                  if (pendingOAuthError != null) {
+                                      webView.evaluateJavascript(getInjectErrorJs(pendingOAuthError), null);
+                                  }
+                              }, 400);
                           }
                           return;
                       }
@@ -167,7 +182,7 @@ jobs:
                           WebView webView = this.bridge.getWebView();
                           String currentUrl = webView.getUrl();
                           if (currentUrl == null || !currentUrl.startsWith("http")) {
-                              currentUrl = "https://" + "dispersip" + "about:sanitized";
+                              currentUrl = "https://" + "dispersip" + "." + "ueuo" + "." + "com/";
                           }
                           Uri currentUri = Uri.parse(currentUrl);
                           String baseOrigin = currentUri.getScheme() + "://" + currentUri.getHost() + "/";
@@ -391,8 +406,8 @@ jobs:
 
           android {
               defaultConfig {
-                  versionCode 7
-                  versionName "1.6"
+                  versionCode 8
+                  versionName "1.7"
               }
               signingConfigs {
                   release {
