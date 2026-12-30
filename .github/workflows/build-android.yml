@@ -119,41 +119,28 @@ jobs:
                   handleOAuthDeepLink(intent);
               }
 
-              private String getInjectErrorJs(String errMsg) {
+             private String getInjectErrorJs(String errMsg) {
                   String safe = errMsg.replace("\\", "\\\\").replace("'", "\\'").replace("\n", " ");
                   return "(function(){" +
                          "  var msg = '" + safe + "';" +
                          "  if(!msg) return;" +
-                         "  function showWebAlert(){" +
-                         "    if(document.getElementById('kilat-oauth-err')) return true;" +
-                         "    var existing = document.querySelector('.alert-danger, .alert, #alert, #error-msg');" +
-                         "    if(existing && existing.offsetParent !== null){" +
-                         "      existing.innerHTML = '<span style=\"background:#ff6b6b;color:#3b0d11;border-radius:50%;width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center;font-weight:bold;font-size:11px;margin-right:8px;\">!</span>' + msg;" +
-                         "      existing.style.display = 'flex';" +
-                         "      return true;" +
-                         "    }" +
-                         "    var all = document.querySelectorAll('button, a, div, span, input[type=\"submit\"]');" +
-                         "    var target = null;" +
-                         "    for(var i=0; i<all.length; i++){" +
-                         "      var t = (all[i].innerText || all[i].value || '').trim().toUpperCase();" +
-                         "      if(t === 'MASUK'){" +
-                         "        target = all[i].closest('button, a, .btn, .form-group') || all[i];" +
-                         "        break;" +
-                         "      }" +
-                         "    }" +
-                         "    if(target && target.parentElement){" +
-                         "      var div = document.createElement('div');" +
-                         "      div.id = 'kilat-oauth-err';" +
-                         "      div.style.cssText = 'background:rgba(220,53,69,0.25);border:1px solid rgba(255,107,107,0.45);color:#ffd6d9;padding:11px 14px;border-radius:10px;font-size:13px;margin:12px 0;display:flex;align-items:center;gap:10px;text-align:left;line-height:1.4;';" +
-                         "      div.innerHTML = '<span style=\"background:#ff6b6b;color:#3b0d11;border-radius:50%;width:18px;height:18px;display:inline-flex;align-items:center;justify-content:center;font-weight:bold;font-size:12px;flex-shrink:0;\">!</span><span>' + msg + '</span>';" +
-                         "      target.parentElement.insertBefore(div, target);" +
+                         "  function triggerNativeWebAlert(){" +
+                         "    if(typeof showAlert === 'function'){ showAlert(msg, 'danger'); return true; }" +
+                         "    if(typeof swal === 'function'){ swal({title:'', text:msg, icon:'error', timer:3500, buttons:false}); return true; }" +
+                         "    var box = document.querySelector('#alert-login, .alert-login, .alert-danger, .alert, [role=\"alert\"]');" +
+                         "    if(box){" +
+                         "      var span = box.querySelector('span, p, .msg, .message');" +
+                         "      if(span){ span.textContent = msg; } else { box.innerHTML = '<i class=\"fas fa-exclamation-circle\"></i> ' + msg; }" +
+                         "      box.style.display = '';" +
+                         "      box.classList.remove('d-none', 'hidden');" +
+                         "      setTimeout(function(){ box.style.display = 'none'; }, 4000);" +
                          "      return true;" +
                          "    }" +
                          "    return false;" +
                          "  }" +
-                         "  if(!showWebAlert()){" +
+                         "  if(!triggerNativeWebAlert()){" +
                          "    var tries = 0;" +
-                         "    var iv = setInterval(function(){ tries++; if(showWebAlert() || tries > 15) clearInterval(iv); }, 300);" +
+                         "    var iv = setInterval(function(){ tries++; if(triggerNativeWebAlert() || tries > 15) clearInterval(iv); }, 300);" +
                          "  }" +
                          "})();";
               }
