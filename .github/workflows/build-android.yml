@@ -110,7 +110,8 @@ jobs:
           import java.io.FileOutputStream;
           import org.json.JSONObject;
           public class MainActivity extends BridgeActivity {
-              private boolean updateChecked = false;
+              private AlertDialog updateDialog = null;
+              private long lastUpdateCheckTime = 0;
               private String pendingOAuthError = null;
 
               protected void onNewIntent(Intent intent) {
@@ -119,7 +120,7 @@ jobs:
                   handleOAuthDeepLink(intent);
               }
 
-             private String getInjectErrorJs(String errMsg) {
+              private String getInjectErrorJs(String errMsg) {
                   String safe = errMsg.replace("\\", "\\\\").replace("'", "\\'").replace("\n", " ");
                   return "(function(){" +
                          "  var msg = '" + safe + "';" +
@@ -272,7 +273,6 @@ jobs:
 
                       @JavascriptInterface
                       public void onVersionJson(String jsonStr) {
-                          if (updateChecked) return;
                           try {
                               JSONObject json = new JSONObject(jsonStr);
                               int latestCode = json.optInt("versionCode", 0);
@@ -285,8 +285,8 @@ jobs:
                               long currentCode = Build.VERSION.SDK_INT >= 28 ? pInfo.getLongVersionCode() : pInfo.versionCode;
 
                               if (latestCode > currentCode && !apkUrl.isEmpty()) {
-                                  updateChecked = true;
                                   runOnUiThread(() -> {
+                                      if (updateDialog != null && updateDialog.isShowing()) return;
                                       AlertDialog.Builder b = new AlertDialog.Builder(MainActivity.this);
                                       b.setTitle("Pembaruan Tersedia (v" + latestName + ")");
                                       b.setMessage(notes);
@@ -296,13 +296,13 @@ jobs:
                                           if (force) finish();
                                       });
                                       if (!force) b.setNegativeButton("Nanti", null);
-                                      b.show();
+                                      updateDialog = b.create();
+                                      updateDialog.show();
                                   });
                               }
                           } catch (Exception ignored) {}
                       }
                   }, "AndroidNative");
-
                   webView.setWebViewClient(new BridgeWebViewClient(this.bridge) {
                       public void onPageStarted(WebView view, String url, Bitmap favicon) {
                           super.onPageStarted(view, url, favicon);
@@ -338,7 +338,7 @@ jobs:
                               pendingOAuthError = null;
                           }
                           String js = "window.print=function(){AndroidNative.printPage();};" +
-                                      "fetch('./version.json?t='+Date.now()).then(r=>r.ok?r.text():'').then(t=>{if(t&&t.trim().startsWith('{'))AndroidNative.onVersionJson(t);}).catch(()=>{});" +
+                                      "fetch('/version.json?t='+Date.now()).then(r=>r.ok?r.text():'').then(t=>{if(t&&t.trim().startsWith('{'))AndroidNative.onVersionJson(t);}).catch(()=>{});" +
                                       "document.addEventListener('click',function(e){" +
                                       "var a=e.target.closest('a');" +
                                       "if(a&&a.href&&(a.href.startsWith('data:')||a.href.startsWith('blob:'))){" +
@@ -382,6 +382,19 @@ jobs:
 
                   handleOAuthDeepLink(getIntent());
               }
+
+              @Override
+              public void onResume() {
+                  super.onResume();
+                  long now = System.currentTimeMillis();
+                  if (now - lastUpdateCheckTime > 10000) {
+                      lastUpdateCheckTime = now;
+                      WebView webView = this.bridge.getWebView();
+                      if (webView != null) {
+                          webView.evaluateJavascript("fetch('/version.json?t='+Date.now()).then(r=>r.ok?r.text():'').then(t=>{if(t&&t.trim().startsWith('{'))AndroidNative.onVersionJson(t);}).catch(()=>{});", null);
+                      }
+                  }
+              }
           }
           EOF
 
@@ -393,8 +406,8 @@ jobs:
 
           android {
               defaultConfig {
-                  versionCode 8
-                  versionName "1.7"
+                  versionCode 1
+                  versionName "1.0"
               }
               signingConfigs {
                   release {
