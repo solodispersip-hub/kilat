@@ -25,12 +25,12 @@ jobs:
 
           P="https://"
           DOT="."
-          D1="http://192.168.1.189/Dispersip"
-          D2="${P}dispersip${DOT}ueuo${DOT}com"
-          D3="${P}dispersipsurakarta${DOT}ueuo${DOT}com"
-          D4="${P}dispersip${DOT}byethost7${DOT}com"
-          D5="${P}dispersip${DOT}unaux${DOT}com"
-          D6="${P}dispersip${DOT}site${DOT}je"
+          D1="${P}dispersip${DOT}ueuo${DOT}com"
+          D2="${P}dispersipsurakarta${DOT}ueuo${DOT}com"
+          D3="${P}dispersip${DOT}byethost7${DOT}com"
+          D4="${P}dispersip${DOT}unaux${DOT}com"
+          D5="${P}dispersip${DOT}site${DOT}je"
+          D6="http://192.168.1"
 
           cat << EOF > capacitor.config.json
           {
@@ -58,7 +58,6 @@ jobs:
             }
           }
           EOF
-
           npx cap add android
           sed -i 's/KILAT/Kilat/g' android/app/src/main/res/values/strings.xml
           sed -i 's/KILAT/Kilat/g' android/app/src/main/AndroidManifest.xml
@@ -141,7 +140,6 @@ jobs:
               }
           }
           EOF
-
           MAIN_ACT=$(find android/app/src/main/java -name "MainActivity.java")
           cat << 'EOF' > $MAIN_ACT
           package com.dispersip.app;
@@ -283,7 +281,6 @@ jobs:
                          "  try { Object.defineProperty(navigator, 'userAgentData', { get: function(){ return fakeUAData; }, configurable: true }); } catch(e) {}" +
                          "})();";
               }
-
               private void scheduleOrCancelAlarm(int reqCode, long triggerAtMs, boolean shouldSchedule, String title, String message) {
                   AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
                   Intent intent = new Intent(this, ReminderReceiver.class);
@@ -415,7 +412,6 @@ jobs:
                               );
                           } catch (Exception ignored) {}
                       }
-
                       @JavascriptInterface
                       public void onVersionJson(String jsonStr) {
                           try {
@@ -501,7 +497,6 @@ jobs:
                           view.evaluateJavascript(js, null);
                       }
                   });
-
                   webView.setWebChromeClient(new WebChromeClient() {
                       public void onPermissionRequest(final PermissionRequest req) {
                           runOnUiThread(() -> req.grant(req.getResources()));
@@ -528,7 +523,6 @@ jobs:
 
                   handleOAuthDeepLink(getIntent());
               }
-
               @Override
               public void onResume() {
                   super.onResume();
@@ -544,24 +538,47 @@ jobs:
           }
           EOF
 
-          sed -i 's/versionCode 1/versionCode 11/g' android/app/build.gradle
-          sed -i 's/versionName "1.0"/versionName "1.11"/g' android/app/build.gradle
+          if [ ! -f "../kilat.jks" ]; then
+            keytool -genkeypair -v -keystore ../kilat.jks -keyalg RSA -keysize 2048 -validity 10000 -alias kilatkey -storepass kilat12345 -keypass kilat12345 -dname "CN=Dispersip, OU=IT, O=Dispersip, L=Surakarta, ST=Jawa Tengah, C=ID"
+          fi
+
+          cat << 'EOF' >> android/app/build.gradle
+
+          android {
+              defaultConfig {
+                  versionCode 1
+                  versionName "1.0"
+              }
+              signingConfigs {
+                  release {
+                      storeFile file("../../../kilat.jks")
+                      storePassword "kilat12345"
+                      keyAlias "kilatkey"
+                      keyPassword "kilat12345"
+                  }
+              }
+              buildTypes {
+                  release {
+                      signingConfig signingConfigs.release
+                      minifyEnabled false
+                  }
+              }
+          }
+          EOF
 
           cd android
+          chmod +x gradlew
           ./gradlew assembleRelease
-
-          BUILD_TOOLS=$(ls -d $ANDROID_HOME/build-tools/* | tail -n 1)
-          UNSIGNED_APK="app/build/outputs/apk/release/app-release-unsigned.apk"
-          ALIGNED_APK="app/build/outputs/apk/release/app-release-aligned.apk"
-          SIGNED_APK="../../Kilat-release.apk"
-
-          "$BUILD_TOOLS/zipalign" -v -p 4 "$UNSIGNED_APK" "$ALIGNED_APK"
-          "$BUILD_TOOLS/apksigner" sign --ks ../../kilat.jks --ks-key-alias kilatkey --ks-pass pass:kilat123 --key-pass pass:kilat123 --out "$SIGNED_APK" "$ALIGNED_APK"
-
-      - name: Upload APK
+          mv app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/kilat.apk
+      - name: Upload APK and Keystore
         uses: actions/upload-artifact@v4
         with:
-          name: Kilat-APK
-          path: Kilat-release.apk
+          name: aplikasi-kilat-android
+          if-no-files-found: error
+          path: |
+            app-project/android/app/build/outputs/apk/release/kilat.apk
+            kilat.jks
+
+
 
 
