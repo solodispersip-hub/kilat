@@ -15,6 +15,7 @@ jobs:
           java-version: '21'
       - name: Build Release APK
         run: |
+          set -e
           mkdir -p app-project/public
           cd app-project
           echo "<h1>Kilat</h1>" > public/index.html
@@ -272,6 +273,22 @@ jobs:
                       }
 
                       @JavascriptInterface
+                      public String getAppVersion() {
+                          try {
+                              PackageInfo pInfo = getPackageManager().getPackageInfo(getPackageName(), 0);
+                              long code = Build.VERSION.SDK_INT >= 28 ? pInfo.getLongVersionCode() : pInfo.versionCode;
+                              return "v" + pInfo.versionName + " (Build " + code + ")";
+                          } catch (Exception e) {
+                              return "v1.9";
+                          }
+                      }
+
+                      @JavascriptInterface
+                      public void showUpToDateToast() {
+                          runOnUiThread(() -> Toast.makeText(MainActivity.this, "Aplikasi sudah menggunakan versi terbaru (" + getAppVersion() + ")", Toast.LENGTH_SHORT).show());
+                      }
+
+                      @JavascriptInterface
                       public void onVersionJson(String jsonStr) {
                           try {
                               JSONObject json = new JSONObject(jsonStr);
@@ -339,6 +356,47 @@ jobs:
                           }
                           String js = "window.print=function(){AndroidNative.printPage();};" +
                                       "fetch('/version.json?t='+Date.now()).then(r=>r.ok?r.text():'').then(t=>{if(t&&t.trim().startsWith('{'))AndroidNative.onVersionJson(t);}).catch(()=>{});" +
+                                      "(function(){" +
+                                      "  if(document.getElementById('kilat-app-version-card')) return;" +
+                                      "  var cards = document.querySelectorAll('div, button, a');" +
+                                      "  var perangkatEl = null;" +
+                                      "  for(var i=0; i<cards.length; i++){" +
+                                      "    if((cards[i].innerText || '').trim() === 'Perangkat'){" +
+                                      "      perangkatEl = cards[i].closest('.card, .accordion-item, [class*=\"card\"], [class*=\"item\"], [class*=\"menu\"]') || cards[i].parentElement;" +
+                                      "      if(perangkatEl && perangkatEl.parentElement && perangkatEl.parentElement.children.length >= 4) break;" +
+                                      "    }" +
+                                      "  }" +
+                                      "  if(perangkatEl && perangkatEl.parentElement){" +
+                                      "    var verText = (window.AndroidNative && AndroidNative.getAppVersion) ? AndroidNative.getAppVersion() : '';" +
+                                      "    var clone = perangkatEl.cloneNode(true);" +
+                                      "    clone.id = 'kilat-app-version-card';" +
+                                      "    clone.removeAttribute('data-bs-toggle');" +
+                                      "    clone.removeAttribute('data-toggle');" +
+                                      "    clone.onclick = function(e){" +
+                                      "      e.preventDefault(); e.stopPropagation();" +
+                                      "      fetch('/version.json?t='+Date.now()).then(r=>r.ok?r.text():'').then(t=>{" +
+                                      "        if(t && t.trim().startsWith('{')){" +
+                                      "          AndroidNative.onVersionJson(t);" +
+                                      "          if(AndroidNative.showUpToDateToast) AndroidNative.showUpToDateToast();" +
+                                      "        }" +
+                                      "      }).catch(()=>{});" +
+                                      "    };" +
+                                      "    var walker = document.createTreeWalker(clone, NodeFilter.SHOW_TEXT, null, false);" +
+                                      "    var node;" +
+                                      "    while(node = walker.nextNode()){" +
+                                      "      if(node.nodeValue.trim() === 'Perangkat'){ node.nodeValue = 'Versi Aplikasi'; break; }" +
+                                      "    }" +
+                                      "    var icon = clone.querySelector('i, svg');" +
+                                      "    if(icon && icon.tagName === 'I') icon.className = 'fas fa-info-circle';" +
+                                      "    var arrow = clone.querySelector('.fa-chevron-down, .fa-angle-down, [class*=\"chevron\"], [class*=\"arrow\"]');" +
+                                      "    if(arrow && arrow.parentElement){" +
+                                      "      arrow.parentElement.innerHTML = '<span style=\"font-size:12px;font-weight:600;color:#6c757d;\">' + verText + '</span>';" +
+                                      "    }" +
+                                      "    var body = clone.querySelector('.collapse, .accordion-collapse, [id*=\"collapse\"]');" +
+                                      "    if(body) body.remove();" +
+                                      "    perangkatEl.parentElement.insertBefore(clone, perangkatEl.nextSibling);" +
+                                      "  }" +
+                                      "})();" +
                                       "document.addEventListener('click',function(e){" +
                                       "var a=e.target.closest('a');" +
                                       "if(a&&a.href&&(a.href.startsWith('data:')||a.href.startsWith('blob:'))){" +
@@ -355,7 +413,6 @@ jobs:
                           view.evaluateJavascript(js, null);
                       }
                   });
-
                   webView.setWebChromeClient(new WebChromeClient() {
                       public void onPermissionRequest(final PermissionRequest req) {
                           runOnUiThread(() -> req.grant(req.getResources()));
@@ -433,6 +490,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: aplikasi-kilat-android
+          if-no-files-found: error
           path: |
-            app-project/android/app/build/outputs/apk/release/Kilat.apk
+            app-project/android/app/build/outputs/apk/release/kilat.apk
             kilat.jks
