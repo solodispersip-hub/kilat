@@ -25,7 +25,7 @@ jobs:
 
           P="https://"
           DOT="."
-          D1="http://192.168.1.198/Dispersip"
+          D1="http://192.168.1.189/Dispersip"
           D2="${P}dispersip${DOT}ueuo${DOT}com"
           D3="${P}dispersipsurakarta${DOT}ueuo${DOT}com"
           D4="${P}dispersip${DOT}byethost7${DOT}com"
