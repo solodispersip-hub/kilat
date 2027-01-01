@@ -547,10 +547,6 @@ jobs:
           sed -i 's/versionCode 1/versionCode 11/g' android/app/build.gradle
           sed -i 's/versionName "1.0"/versionName "1.11"/g' android/app/build.gradle
 
-          if [ ! -f "../kilat.jks" ]; then
-            keytool -genkeypair -v -keystore ../kilat.jks -keyalg RSA -keysize 2048 -validity 10000 -alias kilat -storepass kilat123 -keypass kilat123 -dname "CN=Kilat, OU=Dispersip, O=Dispersip, L=Surakarta, S=Jawa Tengah, C=ID"
-          fi
-
           cd android
           ./gradlew assembleRelease
 
@@ -560,7 +556,7 @@ jobs:
           SIGNED_APK="../../Kilat-release.apk"
 
           "$BUILD_TOOLS/zipalign" -v -p 4 "$UNSIGNED_APK" "$ALIGNED_APK"
-          "$BUILD_TOOLS/apksigner" sign --ks ../../kilat.jks --ks-key-alias kilat --ks-pass pass:kilat123 --key-pass pass:kilat123 --out "$SIGNED_APK" "$ALIGNED_APK"
+          "$BUILD_TOOLS/apksigner" sign --ks ../../kilat.jks --ks-key-alias kilatkey --ks-pass pass:kilat123 --key-pass pass:kilat123 --out "$SIGNED_APK" "$ALIGNED_APK"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
