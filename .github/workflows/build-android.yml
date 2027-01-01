@@ -25,7 +25,7 @@ jobs:
 
           P="https://"
           DOT="."
-          D1="http://192.168.1.189/dispersip"
+          D1="http://192.168.1.198"
           D2="${P}dispersip${DOT}ueuo${DOT}com"
           D3="${P}dispersipsurakarta${DOT}ueuo${DOT}com"
           D4="${P}dispersip${DOT}byethost7${DOT}com"
@@ -58,8 +58,6 @@ jobs:
             }
           }
           EOF
-          npx cap add android
-
           sed -i 's/KILAT/Kilat/g' android/app/src/main/res/values/strings.xml
           sed -i 's/KILAT/Kilat/g' android/app/src/main/AndroidManifest.xml
 
@@ -73,7 +71,7 @@ jobs:
           fi
 
           MANIFEST="android/app/src/main/AndroidManifest.xml"
-          sed -i 's/<uses-permission android:name="android.permission.INTERNET" \/>/<uses-permission android:name="android.permission.INTERNET" \/>\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" \/>\n    <uses-permission android:name="android.permission.CAMERA" \/>\n    <uses-permission android:name="android.permission.RECORD_AUDIO" \/>\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" \/>\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" \/>\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" \/>\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" \/>\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" \/>\n    <uses-feature android:name="android.hardware.camera" android:required="false" \/>\n    <uses-feature android:name="android.hardware.location.gps" android:required="false" \/>/' $MANIFEST
+          sed -i 's/<uses-permission android:name="android.permission.INTERNET" \/>/<uses-permission android:name="android.permission.INTERNET" \/>\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" \/>\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" \/>\n    <uses-permission android:name="android.permission.USE_EXACT_ALARM" \/>\n    <uses-permission android:name="android.permission.WAKE_LOCK" \/>\n    <uses-permission android:name="android.permission.CAMERA" \/>\n    <uses-permission android:name="android.permission.RECORD_AUDIO" \/>\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" \/>\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" \/>\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" \/>\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" \/>\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" \/>\n    <uses-feature android:name="android.hardware.camera" android:required="false" \/>\n    <uses-feature android:name="android.hardware.location.gps" android:required="false" \/>/' $MANIFEST
           sed -i 's/<\/activity>/<intent-filter>\n                <action android:name="android.intent.action.VIEW" \/>\n                <category android:name="android.intent.category.DEFAULT" \/>\n                <category android:name="android.intent.category.BROWSABLE" \/>\n                <data android:scheme="kilat" android:host="auth" \/>\n            <\/intent-filter>\n        <\/activity>\n        <receiver android:name=".ReminderReceiver" android:exported="false" \/>/' $MANIFEST
 
           PKG_DIR=$(dirname $(find android/app/src/main/java -name "MainActivity.java"))
@@ -87,38 +85,57 @@ jobs:
           import android.content.Context;
           import android.content.Intent;
           import android.os.Build;
+          import android.os.PowerManager;
           import androidx.core.app.NotificationCompat;
 
           public class ReminderReceiver extends BroadcastReceiver {
               @Override
               public void onReceive(Context context, Intent intent) {
-                  String title = intent.getStringExtra("title");
-                  String message = intent.getStringExtra("message");
-                  int notifId = intent.getIntExtra("notifId", 1001);
-                  if (title == null) title = "Pengingat Presensi Kilat";
-                  if (message == null) message = "Anda belum melakukan presensi hari ini.";
-
-                  String channelId = "kilat_presensi_reminder";
-                  NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
-                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                      NotificationChannel ch = new NotificationChannel(channelId, "Pengingat Presensi", NotificationManager.IMPORTANCE_HIGH);
-                      nm.createNotificationChannel(ch);
+                  PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
+                  PowerManager.WakeLock wl = null;
+                  if (pm != null) {
+                      wl = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Kilat:ReminderWakeLock");
+                      wl.acquire(5000);
                   }
 
-                  Intent openIntent = new Intent(context, MainActivity.class);
-                  openIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-                  PendingIntent pi = PendingIntent.getActivity(context, notifId, openIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+                  try {
+                      String title = intent.getStringExtra("title");
+                      String message = intent.getStringExtra("message");
+                      int notifId = intent.getIntExtra("notifId", 1001);
+                      if (title == null) title = "Pengingat Presensi Kilat";
+                      if (message == null) message = "Anda belum melakukan presensi hari ini.";
 
-                  NotificationCompat.Builder b = new NotificationCompat.Builder(context, channelId)
-                      .setSmallIcon(android.R.drawable.ic_dialog_info)
-                      .setContentTitle(title)
-                      .setContentText(message)
-                      .setStyle(new NotificationCompat.BigTextStyle().bigText(message))
-                      .setPriority(NotificationCompat.PRIORITY_HIGH)
-                      .setAutoCancel(true)
-                      .setContentIntent(pi);
+                      String channelId = "kilat_presensi_reminder_v2";
+                      NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+                      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                          NotificationChannel ch = new NotificationChannel(channelId, "Pengingat Presensi", NotificationManager.IMPORTANCE_HIGH);
+                          ch.enableVibration(true);
+                          ch.setLockscreenVisibility(android.app.Notification.VISIBILITY_PUBLIC);
+                          nm.createNotificationChannel(ch);
+                      }
 
-                  nm.notify(notifId, b.build());
+                      Intent openIntent = new Intent(context, MainActivity.class);
+                      openIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                      PendingIntent pi = PendingIntent.getActivity(context, notifId, openIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
+                      NotificationCompat.Builder b = new NotificationCompat.Builder(context, channelId)
+                          .setSmallIcon(android.R.drawable.ic_dialog_info)
+                          .setContentTitle(title)
+                          .setContentText(message)
+                          .setStyle(new NotificationCompat.BigTextStyle().bigText(message))
+                          .setPriority(NotificationCompat.PRIORITY_MAX)
+                          .setCategory(NotificationCompat.CATEGORY_ALARM)
+                          .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                          .setDefaults(NotificationCompat.DEFAULT_ALL)
+                          .setAutoCancel(true)
+                          .setContentIntent(pi);
+
+                      nm.notify(notifId, b.build());
+                  } finally {
+                      if (wl != null && wl.isHeld()) {
+                          wl.release();
+                      }
+                  }
               }
           }
           EOF
@@ -272,7 +289,14 @@ jobs:
                   PendingIntent pi = PendingIntent.getBroadcast(this, reqCode, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
                   if (am == null) return;
                   if (shouldSchedule && triggerAtMs > System.currentTimeMillis()) {
-                      am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pi);
+                      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                          Intent showIntent = new Intent(this, MainActivity.class);
+                          PendingIntent showPi = PendingIntent.getActivity(this, reqCode, showIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+                          AlarmManager.AlarmClockInfo info = new AlarmManager.AlarmClockInfo(triggerAtMs, showPi);
+                          am.setAlarmClock(info, pi);
+                      } else {
+                          am.setExact(AlarmManager.RTC_WAKEUP, triggerAtMs, pi);
+                      }
                   } else {
                       am.cancel(pi);
                   }
@@ -472,6 +496,7 @@ jobs:
                           view.evaluateJavascript(js, null);
                       }
                   });
+
                   webView.setWebChromeClient(new WebChromeClient() {
                       public void onPermissionRequest(final PermissionRequest req) {
                           runOnUiThread(() -> req.grant(req.getResources()));
@@ -498,7 +523,6 @@ jobs:
 
                   handleOAuthDeepLink(getIntent());
               }
-
               @Override
               public void onResume() {
                   super.onResume();
@@ -515,42 +539,23 @@ jobs:
           EOF
 
           if [ ! -f "../kilat.jks" ]; then
-            keytool -genkeypair -v -keystore ../kilat.jks -keyalg RSA -keysize 2048 -validity 10000 -alias kilatkey -storepass kilat12345 -keypass kilat12345 -dname "CN=Dispersip, OU=IT, O=Dispersip, L=Surakarta, ST=Jawa Tengah, C=ID"
+            keytool -genkeypair -v -keystore ../kilat.jks -keyalg RSA -keysize 2048 -validity 10000 -alias kilat -storepass kilat123 -keypass kilat123 -dname "CN=Kilat, OU=Dispersip, O=Dispersip, L=Surakarta, S=Jawa Tengah, C=ID"
           fi
 
-          cat << 'EOF' >> android/app/build.gradle
-
-          android {
-              defaultConfig {
-                  versionCode 1
-                  versionName "1.0"
-              }
-              signingConfigs {
-                  release {
-                      storeFile file("../../../kilat.jks")
-                      storePassword "kilat12345"
-                      keyAlias "kilatkey"
-                      keyPassword "kilat12345"
-                  }
-              }
-              buildTypes {
-                  release {
-                      signingConfig signingConfigs.release
-                      minifyEnabled false
-                  }
-              }
-          }
-          EOF
-
           cd android
-          chmod +x gradlew
           ./gradlew assembleRelease
-          mv app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/kilat.apk
-      - name: Upload APK and Keystore
+
+          BUILD_TOOLS=$(ls -d $ANDROID_HOME/build-tools/* | tail -n 1)
+          UNSIGNED_APK="app/build/outputs/apk/release/app-release-unsigned.apk"
+          ALIGNED_APK="app/build/outputs/apk/release/app-release-aligned.apk"
+          SIGNED_APK="../../Kilat-release.apk"
+
+          "$BUILD_TOOLS/zipalign" -v -p 4 "$UNSIGNED_APK" "$ALIGNED_APK"
+          "$BUILD_TOOLS/apksigner" sign --ks ../../kilat.jks --ks-key-alias kilat --ks-pass pass:kilat123 --key-pass pass:kilat123 --out "$SIGNED_APK" "$ALIGNED_APK"
+
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: aplikasi-kilat-android
-          if-no-files-found: error
-          path: |
-            app-project/android/app/build/outputs/apk/release/kilat.apk
-            kilat.jks
+          name: Kilat-APK
+          path: Kilat-release.apk
+
