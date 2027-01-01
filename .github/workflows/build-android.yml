@@ -486,6 +486,7 @@ jobs:
           cd android
           chmod +x gradlew
           ./gradlew assembleRelease
+          mv app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/kilat.apk
       - name: Upload APK and Keystore
         uses: actions/upload-artifact@v4
         with:
