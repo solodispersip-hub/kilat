@@ -72,11 +72,12 @@ jobs:
           fi
 
           MANIFEST="android/app/src/main/AndroidManifest.xml"
-          sed -i 's/<uses-permission android:name="android.permission.INTERNET" \/>/<uses-permission android:name="android.permission.INTERNET" \/>\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" \/>\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" \/>\n    <uses-permission android:name="android.permission.USE_EXACT_ALARM" \/>\n    <uses-permission android:name="android.permission.WAKE_LOCK" \/>\n    <uses-permission android:name="android.permission.CAMERA" \/>\n    <uses-permission android:name="android.permission.RECORD_AUDIO" \/>\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" \/>\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" \/>\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" \/>\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" \/>\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" \/>\n    <uses-feature android:name="android.hardware.camera" android:required="false" \/>\n    <uses-feature android:name="android.hardware.location.gps" android:required="false" \/>/' $MANIFEST
+          sed -i 's/<uses-permission android:name="android.permission.INTERNET" \/>/<uses-permission android:name="android.permission.INTERNET" \/>\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" \/>\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" \/>\n    <uses-permission android:name="android.permission.USE_EXACT_ALARM" \/>\n    <uses-permission android:name="android.permission.WAKE_LOCK" \/>\n    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" \/>\n    <uses-permission android:name="android.permission.CAMERA" \/>\n    <uses-permission android:name="android.permission.RECORD_AUDIO" \/>\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" \/>\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" \/>\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" \/>\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" \/>\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" \/>\n    <uses-feature android:name="android.hardware.camera" android:required="false" \/>\n    <uses-feature android:name="android.hardware.location.gps" android:required="false" \/>/' $MANIFEST
           sed -i 's/<\/activity>/<intent-filter>\n                <action android:name="android.intent.action.VIEW" \/>\n                <category android:name="android.intent.category.DEFAULT" \/>\n                <category android:name="android.intent.category.BROWSABLE" \/>\n                <data android:scheme="kilat" android:host="auth" \/>\n            <\/intent-filter>\n        <\/activity>/' $MANIFEST
-          sed -i 's/<\/application>/    <receiver android:name=".ReminderReceiver" android:enabled="true" android:exported="false" \/>\n    <\/application>/' $MANIFEST
+          sed -i 's/<\/application>/    <receiver android:name=".ReminderReceiver" android:enabled="true" android:exported="false" \/>\n    <receiver android:name=".BootReceiver" android:enabled="true" android:exported="true">\n        <intent-filter>\n            <action android:name="android.intent.action.BOOT_COMPLETED" \/>\n        <\/intent-filter>\n    <\/receiver>\n    <\/application>/' $MANIFEST
 
           PKG_DIR=$(dirname $(find android/app/src/main/java -name "MainActivity.java"))
+
           cat << 'EOF' > $PKG_DIR/ReminderReceiver.java
           package com.dispersip.app;
 
@@ -162,6 +163,131 @@ jobs:
               }
           }
           EOF
+
+          cat << 'EOF' > $PKG_DIR/BootReceiver.java
+          package com.dispersip.app;
+
+          import android.content.BroadcastReceiver;
+          import android.content.Context;
+          import android.content.Intent;
+          import android.content.SharedPreferences;
+
+          public class BootReceiver extends BroadcastReceiver {
+              public static final String PREFS_NAME = "kilat_reminder_prefs";
+
+              @Override
+              public void onReceive(Context context, Intent intent) {
+                  if (intent == null || !Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())) {
+                      return;
+                  }
+                  rescheduleFromPrefs(context);
+                  MainActivity.enqueuePeriodicSync(context);
+              }
+
+              public static void rescheduleFromPrefs(Context context) {
+                  SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+                  long now = System.currentTimeMillis();
+
+                  boolean sudahDatang = prefs.getBoolean("sudahDatang", false);
+                  long datangStart = prefs.getLong("datangStartMs", 0L);
+                  long datangEnd = prefs.getLong("datangEndMs", 0L);
+                  String titleIn = prefs.getString("titleDatang", "Segera Presensi Datang");
+                  String msgIn = prefs.getString("messageDatang", "Anda belum Presensi Datang hari ini.");
+
+                  boolean aktifDatang = !sudahDatang && datangStart > now && (datangEnd <= 0L || now <= datangEnd);
+                  MainActivity.scheduleAlarmStatic(context, 2001, datangStart, aktifDatang, titleIn, msgIn);
+
+                  boolean sudahPulang = prefs.getBoolean("sudahPulang", false);
+                  long pulangStart = prefs.getLong("pulangStartMs", 0L);
+                  long pulangEnd = prefs.getLong("pulangEndMs", 0L);
+                  String titleOut = prefs.getString("titlePulang", "Pengingat Presensi Pulang");
+                  String msgOut = prefs.getString("messagePulang", "Anda belum Presensi Pulang hari ini.");
+
+                  boolean aktifPulang = !sudahPulang && pulangStart > now && (pulangEnd <= 0L || now <= pulangEnd);
+                  MainActivity.scheduleAlarmStatic(context, 2002, pulangStart, aktifPulang, titleOut, msgOut);
+              }
+          }
+          EOF
+
+          cat << 'EOF' > $PKG_DIR/ReminderSyncWorker.java
+          package com.dispersip.app;
+
+          import android.content.Context;
+          import android.webkit.CookieManager;
+          import androidx.annotation.NonNull;
+          import androidx.work.Worker;
+          import androidx.work.WorkerParameters;
+          import java.io.BufferedReader;
+          import java.io.InputStreamReader;
+          import java.net.HttpURLConnection;
+          import java.net.URL;
+          import java.util.Arrays;
+          import java.util.List;
+
+          public class ReminderSyncWorker extends Worker {
+              public ReminderSyncWorker(@NonNull Context context, @NonNull WorkerParameters params) {
+                  super(context, params);
+              }
+
+              @NonNull
+              @Override
+              public Result doWork() {
+                  List<String> bases = Arrays.asList(
+                      "https://dispersip.ueuo.com",
+                      "https://dispersipsurakarta.ueuo.com",
+                      "http://192.168.1.189/Dispersip"
+                  );
+
+                  CookieManager cm = CookieManager.getInstance();
+
+                  for (String base : bases) {
+                      String endpoint = base + "/action/cek-reminder-presensi.php?t=" + System.currentTimeMillis();
+                      String cookieHeader = cm != null ? cm.getCookie(base) : null;
+                      if (cookieHeader == null || cookieHeader.trim().isEmpty()) {
+                          cookieHeader = cm != null ? cm.getCookie(endpoint) : null;
+                      }
+                      if (cookieHeader == null || cookieHeader.trim().isEmpty()) {
+                          continue;
+                      }
+
+                      HttpURLConnection conn = null;
+                      try {
+                          URL url = new URL(endpoint);
+                          conn = (HttpURLConnection) url.openConnection();
+                          conn.setRequestMethod("GET");
+                          conn.setConnectTimeout(8000);
+                          conn.setReadTimeout(8000);
+                          conn.setRequestProperty("Cookie", cookieHeader);
+                          conn.setRequestProperty("User-Agent", "KilatAndroidWorker/1.0");
+
+                          int code = conn.getResponseCode();
+                          if (code == HttpURLConnection.HTTP_OK) {
+                              BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), "UTF-8"));
+                              StringBuilder sb = new StringBuilder();
+                              String line;
+                              while ((line = br.readLine()) != null) {
+                                  sb.append(line);
+                              }
+                              br.close();
+
+                              String body = sb.toString().trim();
+                              if (body.startsWith("{")) {
+                                  MainActivity.applyScheduleJson(getApplicationContext(), body, false);
+                                  return Result.success();
+                              }
+                          }
+                      } catch (Exception ignored) {
+                      } finally {
+                          if (conn != null) conn.disconnect();
+                      }
+                  }
+
+                  BootReceiver.rescheduleFromPrefs(getApplicationContext());
+                  return Result.retry();
+              }
+          }
+          EOF
+
           MAIN_ACT=$(find android/app/src/main/java -name "MainActivity.java")
           cat << 'EOF' > $MAIN_ACT
           package com.dispersip.app;
@@ -172,6 +298,7 @@ jobs:
           import android.app.PendingIntent;
           import android.content.Context;
           import android.content.Intent;
+          import android.content.SharedPreferences;
           import android.content.pm.PackageInfo;
           import android.content.pm.PackageManager;
           import android.graphics.Bitmap;
@@ -197,12 +324,18 @@ jobs:
           import android.widget.Toast;
           import androidx.core.app.ActivityCompat;
           import androidx.core.content.ContextCompat;
+          import androidx.work.Constraints;
+          import androidx.work.ExistingPeriodicWorkPolicy;
+          import androidx.work.NetworkType;
+          import androidx.work.PeriodicWorkRequest;
+          import androidx.work.WorkManager;
           import com.getcapacitor.BridgeActivity;
           import com.getcapacitor.BridgeWebViewClient;
           import java.io.File;
           import java.io.FileOutputStream;
           import java.util.ArrayList;
           import java.util.List;
+          import java.util.concurrent.TimeUnit;
           import org.json.JSONObject;
 
           public class MainActivity extends BridgeActivity {
@@ -305,21 +438,32 @@ jobs:
                          "  try { Object.defineProperty(navigator, 'userAgentData', { get: function(){ return fakeUAData; }, configurable: true }); } catch(e) {}" +
                          "})();";
               }
-              private void scheduleOrCancelAlarm(int reqCode, long triggerAtMs, boolean shouldSchedule, String title, String message) {
+
+              public static void scheduleAlarmStatic(Context ctx, int reqCode, long triggerAtMs, boolean shouldSchedule, String title, String message) {
                   if (triggerAtMs > 0 && triggerAtMs < 100000000000L) {
                       triggerAtMs = triggerAtMs * 1000L;
                   }
-                  AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
-                  Intent intent = new Intent(this, ReminderReceiver.class);
+                  AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
+                  Intent intent = new Intent(ctx, ReminderReceiver.class);
                   intent.putExtra("title", title);
                   intent.putExtra("message", message);
                   intent.putExtra("notifId", reqCode);
-                  PendingIntent pi = PendingIntent.getBroadcast(this, reqCode, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+                  PendingIntent pi = PendingIntent.getBroadcast(
+                      ctx,
+                      reqCode,
+                      intent,
+                      PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+                  );
                   if (am == null) return;
                   if (shouldSchedule && triggerAtMs > System.currentTimeMillis()) {
                       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                          Intent showIntent = new Intent(this, MainActivity.class);
-                          PendingIntent showPi = PendingIntent.getActivity(this, reqCode, showIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+                          Intent showIntent = new Intent(ctx, MainActivity.class);
+                          PendingIntent showPi = PendingIntent.getActivity(
+                              ctx,
+                              reqCode,
+                              showIntent,
+                              PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+                          );
                           AlarmManager.AlarmClockInfo info = new AlarmManager.AlarmClockInfo(triggerAtMs, showPi);
                           am.setAlarmClock(info, pi);
                       } else {
@@ -328,6 +472,102 @@ jobs:
                   } else {
                       am.cancel(pi);
                   }
+              }
+
+              public static void enqueuePeriodicSync(Context ctx) {
+                  try {
+                      Constraints constraints = new Constraints.Builder()
+                          .setRequiredNetworkType(NetworkType.CONNECTED)
+                          .build();
+
+                      PeriodicWorkRequest req = new PeriodicWorkRequest.Builder(
+                          ReminderSyncWorker.class,
+                          30,
+                          TimeUnit.MINUTES
+                      )
+                          .setConstraints(constraints)
+                          .build();
+
+                      WorkManager.getInstance(ctx.getApplicationContext())
+                          .enqueueUniquePeriodicWork(
+                              "kilat_presensi_periodic_sync",
+                              ExistingPeriodicWorkPolicy.UPDATE,
+                              req
+                          );
+                  } catch (Exception ignored) {}
+              }
+
+              public static void applyScheduleJson(Context ctx, String jsonStr, boolean showImmediateWhenInWindow) {
+                  try {
+                      JSONObject root = new JSONObject(jsonStr);
+                      JSONObject j = root.has("schedule") && !root.isNull("schedule")
+                          ? root.optJSONObject("schedule")
+                          : root;
+                      if (j == null) return;
+
+                      String shiftName = j.optString("shiftName", "Shift");
+                      boolean sudahDatang = j.optBoolean("sudahDatang", false);
+                      boolean sudahPulang = j.optBoolean("sudahPulang", false);
+                      String jamIn = j.optString("jamIn", "");
+                      String jamOut = j.optString("jamOut", "");
+
+                      long datangStart = j.optLong("datangStartMs", j.optLong("limitInMs", 0));
+                      if (datangStart > 0 && datangStart < 100000000000L) datangStart *= 1000L;
+                      long datangEnd = j.optLong("datangEndMs", 0);
+                      if (datangEnd > 0 && datangEnd < 100000000000L) datangEnd *= 1000L;
+
+                      long pulangStart = j.optLong("pulangStartMs", j.optLong("limitOutMs", 0));
+                      if (pulangStart > 0 && pulangStart < 100000000000L) pulangStart *= 1000L;
+                      long pulangEnd = j.optLong("pulangEndMs", 0);
+                      if (pulangEnd > 0 && pulangEnd < 100000000000L) pulangEnd *= 1000L;
+
+                      long now = System.currentTimeMillis();
+                      boolean dalamJendelaDatang = (datangEnd <= 0) || (now <= datangEnd);
+                      boolean dalamJendelaPulang = (pulangEnd <= 0) || (now <= pulangEnd);
+
+                      String titleIn = j.optString("titleDatang", "Segera Presensi Datang");
+                      String msgIn = j.optString(
+                          "messageDatang",
+                          "Waktu Presensi Datang " + shiftName + " (" + jamIn + " WIB). Anda belum Presensi Datang hari ini."
+                      );
+
+                      String titleOut = j.optString("titlePulang", "Pengingat Presensi Pulang");
+                      String msgOut = j.optString(
+                          "messagePulang",
+                          "Sudah lewat jadwal Pulang " + shiftName + " (" + jamOut + " WIB). Anda belum Presensi Pulang hari ini."
+                      );
+
+                      SharedPreferences.Editor ed = ctx.getSharedPreferences(BootReceiver.PREFS_NAME, Context.MODE_PRIVATE).edit();
+                      ed.putBoolean("sudahDatang", sudahDatang);
+                      ed.putLong("datangStartMs", datangStart);
+                      ed.putLong("datangEndMs", datangEnd);
+                      ed.putString("titleDatang", titleIn);
+                      ed.putString("messageDatang", msgIn);
+                      ed.putBoolean("sudahPulang", sudahPulang);
+                      ed.putLong("pulangStartMs", pulangStart);
+                      ed.putLong("pulangEndMs", pulangEnd);
+                      ed.putString("titlePulang", titleOut);
+                      ed.putString("messagePulang", msgOut);
+                      ed.apply();
+
+                      boolean aktifkanDatang = !sudahDatang && datangStart > 0 && dalamJendelaDatang;
+                      scheduleAlarmStatic(ctx, 2001, datangStart, aktifkanDatang, titleIn, msgIn);
+
+                      boolean aktifkanPulang = !sudahPulang && pulangStart > 0 && dalamJendelaPulang;
+                      scheduleAlarmStatic(ctx, 2002, pulangStart, aktifkanPulang, titleOut, msgOut);
+
+                      if (showImmediateWhenInWindow) {
+                          if (aktifkanDatang && now >= datangStart) {
+                              ReminderReceiver.showNotification(ctx, titleIn, msgIn, 2001);
+                          } else if (aktifkanPulang && now >= pulangStart) {
+                              ReminderReceiver.showNotification(ctx, titleOut, msgOut, 2002);
+                          }
+                      }
+                  } catch (Exception ignored) {}
+              }
+
+              private void scheduleOrCancelAlarm(int reqCode, long triggerAtMs, boolean shouldSchedule, String title, String message) {
+                  scheduleAlarmStatic(this, reqCode, triggerAtMs, shouldSchedule, title, message);
               }
 
               public void onCreate(Bundle savedInstanceState) {
@@ -436,53 +676,9 @@ jobs:
 
                       @JavascriptInterface
                       public void syncReminderSchedule(String jsonStr) {
-                          try {
-                              JSONObject j = new JSONObject(jsonStr);
-                              String shiftName = j.optString("shiftName", "Shift");
-                              boolean sudahDatang = j.optBoolean("sudahDatang", false);
-                              boolean sudahPulang = j.optBoolean("sudahPulang", false);
-                              String jamIn = j.optString("jamIn", "");
-                              String jamOut = j.optString("jamOut", "");
-
-                              long datangStart = j.optLong("datangStartMs", j.optLong("limitInMs", 0));
-                              if (datangStart > 0 && datangStart < 100000000000L) datangStart *= 1000L;
-                              long datangEnd = j.optLong("datangEndMs", 0);
-                              if (datangEnd > 0 && datangEnd < 100000000000L) datangEnd *= 1000L;
-
-                              long pulangStart = j.optLong("pulangStartMs", j.optLong("limitOutMs", 0));
-                              if (pulangStart > 0 && pulangStart < 100000000000L) pulangStart *= 1000L;
-                              long pulangEnd = j.optLong("pulangEndMs", 0);
-                              if (pulangEnd > 0 && pulangEnd < 100000000000L) pulangEnd *= 1000L;
-
-                              long now = System.currentTimeMillis();
-                              boolean dalamJendelaDatang = (datangEnd <= 0) || (now <= datangEnd);
-                              boolean dalamJendelaPulang = (pulangEnd <= 0) || (now <= pulangEnd);
-
-                              String titleIn = j.optString("titleDatang", "Segera Presensi Datang");
-                              String msgIn = j.optString(
-                                  "messageDatang",
-                                  "Waktu Presensi Datang " + shiftName + " (" + jamIn + " WIB). Anda belum Presensi Datang hari ini."
-                              );
-
-                              String titleOut = j.optString("titlePulang", "Pengingat Presensi Pulang");
-                              String msgOut = j.optString(
-                                  "messagePulang",
-                                  "Sudah lewat jadwal Pulang " + shiftName + " (" + jamOut + " WIB). Anda belum Presensi Pulang hari ini."
-                              );
-
-                              boolean aktifkanDatang = !sudahDatang && datangStart > 0 && dalamJendelaDatang;
-                              scheduleOrCancelAlarm(2001, datangStart, aktifkanDatang, titleIn, msgIn);
-
-                              boolean aktifkanPulang = !sudahPulang && pulangStart > 0 && dalamJendelaPulang;
-                              scheduleOrCancelAlarm(2002, pulangStart, aktifkanPulang, titleOut, msgOut);
-
-                              if (aktifkanDatang && now >= datangStart) {
-                                  ReminderReceiver.showNotification(MainActivity.this, titleIn, msgIn, 2001);
-                              } else if (aktifkanPulang && now >= pulangStart) {
-                                  ReminderReceiver.showNotification(MainActivity.this, titleOut, msgOut, 2002);
-                              }
-                          } catch (Exception ignored) {}
+                          applyScheduleJson(MainActivity.this, jsonStr, true);
                       }
+
                       @JavascriptInterface
                       public void onVersionJson(String jsonStr) {
                           try {
@@ -593,10 +789,14 @@ jobs:
                   });
 
                   handleOAuthDeepLink(getIntent());
+                  BootReceiver.rescheduleFromPrefs(this);
+                  enqueuePeriodicSync(this);
               }
+
               @Override
               public void onResume() {
                   super.onResume();
+                  enqueuePeriodicSync(this);
                   long now = System.currentTimeMillis();
                   if (now - lastUpdateCheckTime > 10000) {
                       lastUpdateCheckTime = now;
@@ -614,6 +814,10 @@ jobs:
           fi
 
           cat << 'EOF' >> android/app/build.gradle
+
+          dependencies {
+              implementation "androidx.work:work-runtime:2.9.1"
+          }
 
           android {
               defaultConfig {
