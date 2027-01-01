@@ -25,12 +25,12 @@ jobs:
 
           P="https://"
           DOT="."
-          D1="${P}dispersip${DOT}ueuo${DOT}com"
-          D2="${P}dispersipsurakarta${DOT}ueuo${DOT}com"
-          D3="${P}dispersip${DOT}byethost7${DOT}com"
-          D4="${P}dispersip${DOT}unaux${DOT}com"
-          D5="${P}dispersip${DOT}site${DOT}je"
-          D6="http://192.168.1.189/dispersip"
+          D1="http://192.168.1.189/dispersip"
+          D2="${P}dispersip${DOT}ueuo${DOT}com"
+          D3="${P}dispersipsurakarta${DOT}ueuo${DOT}com"
+          D4="${P}dispersip${DOT}byethost7${DOT}com"
+          D5="${P}dispersip${DOT}unaux${DOT}com"
+          D6="${P}dispersip${DOT}site${DOT}je"
 
           cat << EOF > capacitor.config.json
           {
