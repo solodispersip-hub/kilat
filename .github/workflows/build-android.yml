@@ -30,6 +30,7 @@ jobs:
           D3="${P}dispersip${DOT}byethost7${DOT}com"
           D4="${P}dispersip${DOT}unaux${DOT}com"
           D5="${P}dispersip${DOT}site${DOT}je"
+          D6="http://192.168.1.189/dispersip"
 
           cat << EOF > capacitor.config.json
           {
@@ -49,6 +50,7 @@ jobs:
                 "*${DOT}unaux${DOT}com",
                 "$D5",
                 "*${DOT}site${DOT}je",
+                "$D6",
                 "${P}google${DOT}com",
                 "*${DOT}google${DOT}com",
                 "*${DOT}googleusercontent${DOT}com"
