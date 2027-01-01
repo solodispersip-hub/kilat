@@ -80,6 +80,7 @@ jobs:
           cat << 'EOF' > $PKG_DIR/ReminderReceiver.java
           package com.dispersip.app;
 
+          import android.app.Notification;
           import android.app.NotificationChannel;
           import android.app.NotificationManager;
           import android.app.PendingIntent;
@@ -91,6 +92,54 @@ jobs:
           import androidx.core.app.NotificationCompat;
 
           public class ReminderReceiver extends BroadcastReceiver {
+              public static final String CHANNEL_ID = "kilat_presensi_reminder_v3";
+
+              public static void showNotification(Context context, String title, String message, int notifId) {
+                  if (title == null || title.trim().isEmpty()) {
+                      title = "Pengingat Presensi Kilat";
+                  }
+                  if (message == null || message.trim().isEmpty()) {
+                      message = "Anda belum melakukan presensi hari ini.";
+                  }
+
+                  NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+                  if (nm == null) return;
+
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                      NotificationChannel ch = new NotificationChannel(
+                          CHANNEL_ID,
+                          "Pengingat Presensi",
+                          NotificationManager.IMPORTANCE_HIGH
+                      );
+                      ch.enableVibration(true);
+                      ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+                      nm.createNotificationChannel(ch);
+                  }
+
+                  Intent openIntent = new Intent(context, MainActivity.class);
+                  openIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                  PendingIntent pi = PendingIntent.getActivity(
+                      context,
+                      notifId,
+                      openIntent,
+                      PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+                  );
+
+                  NotificationCompat.Builder b = new NotificationCompat.Builder(context, CHANNEL_ID)
+                      .setSmallIcon(android.R.drawable.ic_dialog_info)
+                      .setContentTitle(title)
+                      .setContentText(message)
+                      .setStyle(new NotificationCompat.BigTextStyle().bigText(message))
+                      .setPriority(NotificationCompat.PRIORITY_MAX)
+                      .setCategory(NotificationCompat.CATEGORY_ALARM)
+                      .setVisibility(Notification.VISIBILITY_PUBLIC)
+                      .setDefaults(NotificationCompat.DEFAULT_ALL)
+                      .setAutoCancel(true)
+                      .setContentIntent(pi);
+
+                  nm.notify(notifId, b.build());
+              }
+
               @Override
               public void onReceive(Context context, Intent intent) {
                   PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
@@ -101,38 +150,10 @@ jobs:
                   }
 
                   try {
-                      String title = intent.getStringExtra("title");
-                      String message = intent.getStringExtra("message");
-                      int notifId = intent.getIntExtra("notifId", 1001);
-                      if (title == null) title = "Pengingat Presensi Kilat";
-                      if (message == null) message = "Anda belum melakukan presensi hari ini.";
-
-                      String channelId = "kilat_presensi_reminder_v3";
-                      NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
-                      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                          NotificationChannel ch = new NotificationChannel(channelId, "Pengingat Presensi", NotificationManager.IMPORTANCE_HIGH);
-                          ch.enableVibration(true);
-                          ch.setLockscreenVisibility(android.app.Notification.VISIBILITY_PUBLIC);
-                          nm.createNotificationChannel(ch);
-                      }
-
-                      Intent openIntent = new Intent(context, MainActivity.class);
-                      openIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-                      PendingIntent pi = PendingIntent.getActivity(context, notifId, openIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-
-                      NotificationCompat.Builder b = new NotificationCompat.Builder(context, channelId)
-                          .setSmallIcon(android.R.drawable.ic_dialog_info)
-                          .setContentTitle(title)
-                          .setContentText(message)
-                          .setStyle(new NotificationCompat.BigTextStyle().bigText(message))
-                          .setPriority(NotificationCompat.PRIORITY_MAX)
-                          .setCategory(NotificationCompat.CATEGORY_ALARM)
-                          .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-                          .setDefaults(NotificationCompat.DEFAULT_ALL)
-                          .setAutoCancel(true)
-                          .setContentIntent(pi);
-
-                      nm.notify(notifId, b.build());
+                      String title = intent != null ? intent.getStringExtra("title") : null;
+                      String message = intent != null ? intent.getStringExtra("message") : null;
+                      int notifId = intent != null ? intent.getIntExtra("notifId", 1001) : 1001;
+                      showNotification(context, title, message, notifId);
                   } finally {
                       if (wl != null && wl.isHeld()) {
                           wl.release();
@@ -398,11 +419,12 @@ jobs:
 
                       @JavascriptInterface
                       public void testNotifNow() {
-                          Intent i = new Intent(MainActivity.this, ReminderReceiver.class);
-                          i.putExtra("title", "Tes Notifikasi Kilat");
-                          i.putExtra("message", "Notifikasi langsung berhasil muncul!");
-                          i.putExtra("notifId", 9998);
-                          sendBroadcast(i);
+                          ReminderReceiver.showNotification(
+                              MainActivity.this,
+                              "Tes Notifikasi Kilat",
+                              "Notifikasi langsung berhasil muncul!",
+                              9998
+                          );
                       }
 
                       @JavascriptInterface
@@ -416,28 +438,49 @@ jobs:
                       public void syncReminderSchedule(String jsonStr) {
                           try {
                               JSONObject j = new JSONObject(jsonStr);
-                              String shiftName = j.optString("shiftName", "");
-                              long limitInMs = j.optLong("limitInMs", 0);
-                              long limitOutMs = j.optLong("limitOutMs", 0);
+                              String shiftName = j.optString("shiftName", "Shift");
                               boolean sudahDatang = j.optBoolean("sudahDatang", false);
                               boolean sudahPulang = j.optBoolean("sudahPulang", false);
                               String jamIn = j.optString("jamIn", "");
                               String jamOut = j.optString("jamOut", "");
 
-                              scheduleOrCancelAlarm(
-                                  2001,
-                                  limitInMs,
-                                  !sudahDatang,
-                                  "Pengingat Presensi Datang",
-                                  "Sudah lewat 1 jam dari jadwal masuk " + shiftName + " (" + jamIn + " WIB). Anda belum melakukan presensi datang."
+                              long datangStart = j.optLong("datangStartMs", j.optLong("limitInMs", 0));
+                              if (datangStart > 0 && datangStart < 100000000000L) datangStart *= 1000L;
+                              long datangEnd = j.optLong("datangEndMs", 0);
+                              if (datangEnd > 0 && datangEnd < 100000000000L) datangEnd *= 1000L;
+
+                              long pulangStart = j.optLong("pulangStartMs", j.optLong("limitOutMs", 0));
+                              if (pulangStart > 0 && pulangStart < 100000000000L) pulangStart *= 1000L;
+                              long pulangEnd = j.optLong("pulangEndMs", 0);
+                              if (pulangEnd > 0 && pulangEnd < 100000000000L) pulangEnd *= 1000L;
+
+                              long now = System.currentTimeMillis();
+                              boolean dalamJendelaDatang = (datangEnd <= 0) || (now <= datangEnd);
+                              boolean dalamJendelaPulang = (pulangEnd <= 0) || (now <= pulangEnd);
+
+                              String titleIn = j.optString("titleDatang", "Segera Presensi Datang");
+                              String msgIn = j.optString(
+                                  "messageDatang",
+                                  "Waktu Presensi Datang " + shiftName + " (" + jamIn + " WIB). Anda belum Presensi Datang hari ini."
                               );
-                              scheduleOrCancelAlarm(
-                                  2002,
-                                  limitOutMs,
-                                  !sudahPulang,
-                                  "Pengingat Presensi Pulang",
-                                  "Sudah lewat 1 jam dari jadwal pulang " + shiftName + " (" + jamOut + " WIB). Jangan lupa melakukan presensi pulang."
+
+                              String titleOut = j.optString("titlePulang", "Pengingat Presensi Pulang");
+                              String msgOut = j.optString(
+                                  "messagePulang",
+                                  "Sudah lewat jadwal Pulang " + shiftName + " (" + jamOut + " WIB). Anda belum Presensi Pulang hari ini."
                               );
+
+                              boolean aktifkanDatang = !sudahDatang && datangStart > 0 && dalamJendelaDatang;
+                              scheduleOrCancelAlarm(2001, datangStart, aktifkanDatang, titleIn, msgIn);
+
+                              boolean aktifkanPulang = !sudahPulang && pulangStart > 0 && dalamJendelaPulang;
+                              scheduleOrCancelAlarm(2002, pulangStart, aktifkanPulang, titleOut, msgOut);
+
+                              if (aktifkanDatang && now >= datangStart) {
+                                  ReminderReceiver.showNotification(MainActivity.this, titleIn, msgIn, 2001);
+                              } else if (aktifkanPulang && now >= pulangStart) {
+                                  ReminderReceiver.showNotification(MainActivity.this, titleOut, msgOut, 2002);
+                              }
                           } catch (Exception ignored) {}
                       }
                       @JavascriptInterface
@@ -606,5 +649,3 @@ jobs:
           path: |
             app-project/android/app/build/outputs/apk/release/kilat.apk
             kilat.jks
-
-
