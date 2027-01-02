@@ -72,10 +72,10 @@ jobs:
           fi
 
           MANIFEST="android/app/src/main/AndroidManifest.xml"
-          sed -i 's/<uses-permission android:name="android.permission.INTERNET" \/>/<uses-permission android:name="android.permission.INTERNET" \/>\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" \/>\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" \/>\n    <uses-permission android:name="android.permission.USE_EXACT_ALARM" \/>\n    <uses-permission android:name="android.permission.WAKE_LOCK" \/>\n    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" \/>\n    <uses-permission android:name="android.permission.CAMERA" \/>\n    <uses-permission android:name="android.permission.RECORD_AUDIO" \/>\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" \/>\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" \/>\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" \/>\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" \/>\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" \/>\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" \/>\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" \/>\n    <uses-feature android:name="android.hardware.camera" android:required="false" \/>\n    <uses-feature android:name="android.hardware.location.gps" android:required="false" \/>/' "$MANIFEST"
+          sed -i 's/<uses-permission android:name="android.permission.INTERNET" \/>/<uses-permission android:name="android.permission.INTERNET" \/>\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" \/>\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" \/>\n    <uses-permission android:name="android.permission.USE_EXACT_ALARM" \/>\n    <uses-permission android:name="android.permission.WAKE_LOCK" \/>\n    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" \/>\n    <uses-permission android:name="android.permission.CAMERA" \/>\n    <uses-permission android:name="android.permission.RECORD_AUDIO" \/>\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" \/>\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" \/>\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" \/>\n    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" \/>\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" \/>\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" \/>\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" \/>\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" \/>\n    <uses-feature android:name="android.hardware.camera" android:required="false" \/>\n    <uses-feature android:name="android.hardware.location.gps" android:required="false" \/>/' "$MANIFEST"
           sed -i 's/<application /<application android:name=".KilatApplication" /' "$MANIFEST"
           sed -i 's/<\/activity>/<intent-filter>\n                <action android:name="android.intent.action.VIEW" \/>\n                <category android:name="android.intent.category.DEFAULT" \/>\n                <category android:name="android.intent.category.BROWSABLE" \/>\n                <data android:scheme="kilat" android:host="auth" \/>\n            <\/intent-filter>\n        <\/activity>/' "$MANIFEST"
-          sed -i 's/<\/application>/    <service android:name=".TrackingService" android:enabled="true" android:exported="false" android:foregroundServiceType="location" \/>\n    <receiver android:name=".ReminderReceiver" android:enabled="true" android:exported="false" \/>\n    <receiver android:name=".BootReceiver" android:enabled="true" android:exported="true">\n        <intent-filter>\n            <action android:name="android.intent.action.BOOT_COMPLETED" \/>\n        <\/intent-filter>\n    <\/receiver>\n    <\/application>/' "$MANIFEST"
+          sed -i 's/<\/application>/    <service android:name=".TrackingService" android:enabled="true" android:exported="false" android:foregroundServiceType="location" \/>\n    <receiver android:name=".ReminderReceiver" android:enabled="true" android:exported="false" \/>\n    <receiver android:name=".BootReceiver" android:enabled="true" android:exported="true">\n        <intent-filter>\n            <action android:name="android.intent.action.BOOT_COMPLETED" \/>\n        <\/intent-filter>\n    </receiver>\n    <\/application>/' "$MANIFEST"
 
           PKG_DIR=$(dirname "$(find android/app/src/main/java -name "MainActivity.java")")
 
@@ -350,11 +350,12 @@ jobs:
                           URL url = new URL(endpoint);
                           conn = (HttpURLConnection) url.openConnection();
                           conn.setRequestMethod("GET");
+                          conn.setInstanceFollowRedirects(true);
                           conn.setConnectTimeout(8000);
                           conn.setReadTimeout(8000);
                           conn.setRequestProperty("Cookie", finalCookie.toString());
                           conn.setRequestProperty("X-Kilat-Worker", "1");
-                          conn.setRequestProperty("User-Agent", "KilatAndroidWorker/1.0");
+                          conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/124.0.0.0 Mobile Safari/537.36");
 
                           int code = conn.getResponseCode();
                           if (code == HttpURLConnection.HTTP_OK) {
@@ -404,10 +405,14 @@ jobs:
           import android.os.Bundle;
           import android.os.IBinder;
           import android.os.Looper;
+          import android.util.Log;
           import android.webkit.CookieManager;
           import androidx.annotation.Nullable;
           import androidx.core.app.NotificationCompat;
           import androidx.core.content.ContextCompat;
+          import java.io.BufferedReader;
+          import java.io.InputStream;
+          import java.io.InputStreamReader;
           import java.io.OutputStream;
           import java.net.HttpURLConnection;
           import java.net.URL;
@@ -420,6 +425,7 @@ jobs:
           import org.json.JSONObject;
 
           public class TrackingService extends Service implements LocationListener {
+              public static final String TAG = "KilatTracking";
               public static final String CHANNEL_ID = "kilat_tracking_channel";
               public static final int NOTIF_ID = 3001;
               public static final String ACTION_START = "com.dispersip.app.action.START_TRACKING";
@@ -496,6 +502,7 @@ jobs:
 
                   startForeground(NOTIF_ID, buildNotification());
                   startLocationUpdates();
+                  sendLastKnownOnce();
                   return START_STICKY;
               }
 
@@ -520,8 +527,8 @@ jobs:
                   );
                   return new NotificationCompat.Builder(this, CHANNEL_ID)
                       .setSmallIcon(android.R.drawable.ic_menu_mylocation)
-                      .setContentTitle("Kilat - Pelacakan Aktif")
-                      .setContentText("Mengirim posisi presensi secara berkala.")
+                      .setContentTitle("Kilat - Dispersip")
+                      .setContentText("Kehadiran Literasi Terpusat")
                       .setOngoing(true)
                       .setContentIntent(pi)
                       .build();
@@ -531,14 +538,35 @@ jobs:
                   if (locationManager == null) return;
                   boolean fineOk = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
                   boolean coarseOk = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
-                  if (!fineOk && !coarseOk) return;
+                  if (!fineOk && !coarseOk) {
+                      Log.w(TAG, "Izin lokasi belum diberikan");
+                      return;
+                  }
 
                   try {
                       if (locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
-                          locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 15000L, 10f, this, Looper.getMainLooper());
+                          locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 15000L, 0f, this, Looper.getMainLooper());
                       }
                       if (locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
-                          locationManager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 15000L, 10f, this, Looper.getMainLooper());
+                          locationManager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 15000L, 0f, this, Looper.getMainLooper());
+                      }
+                  } catch (Exception e) {
+                      Log.w(TAG, "Gagal requestLocationUpdates: " + e.getMessage());
+                  }
+              }
+
+              private void sendLastKnownOnce() {
+                  if (locationManager == null) return;
+                  boolean fineOk = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+                  boolean coarseOk = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+                  if (!fineOk && !coarseOk) return;
+                  try {
+                      Location best = locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER);
+                      if (best == null) {
+                          best = locationManager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER);
+                      }
+                      if (best != null) {
+                          onLocationChanged(best);
                       }
                   } catch (Exception ignored) {}
               }
@@ -551,6 +579,35 @@ jobs:
                   }
               }
 
+              private String mergeCookies(String baseUrl, String endpoint, String savedCookies) {
+                  StringBuilder sb = new StringBuilder();
+                  try {
+                      CookieManager cm = CookieManager.getInstance();
+                      String c1 = cm.getCookie(baseUrl);
+                      String c2 = cm.getCookie(endpoint);
+                      if (c1 != null && !c1.trim().isEmpty()) sb.append(c1.trim());
+                      if (c2 != null && !c2.trim().isEmpty()) {
+                          for (String part : c2.split(";")) {
+                              String p = part.trim();
+                              if (!p.isEmpty() && sb.indexOf(p.split("=")[0] + "=") == -1) {
+                                  if (sb.length() > 0) sb.append("; ");
+                                  sb.append(p);
+                              }
+                          }
+                      }
+                  } catch (Exception ignored) {}
+                  if (savedCookies != null && !savedCookies.trim().isEmpty()) {
+                      for (String part : savedCookies.split(";")) {
+                          String p = part.trim();
+                          if (!p.isEmpty() && sb.indexOf(p.split("=")[0] + "=") == -1) {
+                              if (sb.length() > 0) sb.append("; ");
+                              sb.append(p);
+                          }
+                      }
+                  }
+                  return sb.toString();
+              }
+
               @Override
               public void onLocationChanged(Location location) {
                   if (location == null) return;
@@ -561,7 +618,7 @@ jobs:
                   SharedPreferences prefs = getSharedPreferences(BootReceiver.PREFS_NAME, MODE_PRIVATE);
                   if (!prefs.getBoolean("tracking_active", false)) return;
 
-                  String baseUrl = prefs.getString("tracking_base_url", "https://dispersip.site.je");
+                  String baseUrl = prefs.getString("tracking_base_url", "https://dispersip.site.je").replaceAll("/+$", "");
                   int sessionId = prefs.getInt("tracking_session_id", 0);
                   int empId = prefs.getInt("tracking_employees_id", 0);
                   String savedCookies = prefs.getString("saved_cookies", "");
@@ -569,27 +626,23 @@ jobs:
                   final double lat = location.getLatitude();
                   final double lng = location.getLongitude();
                   final float acc = location.getAccuracy();
+                  final float spd = location.getSpeed();
 
                   ioExecutor.execute(() -> {
                       HttpURLConnection conn = null;
                       try {
-                          String endpoint = baseUrl.replaceAll("/+$", "") + "/action/tracking-session.php";
+                          String endpoint = baseUrl + "/action/tracking-session.php";
                           URL url = new URL(endpoint);
                           conn = (HttpURLConnection) url.openConnection();
                           conn.setRequestMethod("POST");
-                          conn.setConnectTimeout(8000);
-                          conn.setReadTimeout(8000);
+                          conn.setInstanceFollowRedirects(true);
+                          conn.setConnectTimeout(10000);
+                          conn.setReadTimeout(10000);
                           conn.setDoOutput(true);
                           conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+                          conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/124.0.0.0 Mobile Safari/537.36");
 
-                          String cookieHeader = "";
-                          try {
-                              String cmCookie = CookieManager.getInstance().getCookie(endpoint);
-                              if (cmCookie != null && !cmCookie.isEmpty()) cookieHeader = cmCookie;
-                          } catch (Exception ignored) {}
-                          if (savedCookies != null && !savedCookies.isEmpty()) {
-                              cookieHeader = cookieHeader.isEmpty() ? savedCookies : (cookieHeader + "; " + savedCookies);
-                          }
+                          String cookieHeader = mergeCookies(baseUrl, endpoint, savedCookies);
                           if (!cookieHeader.isEmpty()) {
                               conn.setRequestProperty("Cookie", cookieHeader);
                           }
@@ -604,14 +657,27 @@ jobs:
                           body.put("lat", lat);
                           body.put("lng", lng);
                           body.put("accuracy_m", acc);
+                          body.put("speed_mps", spd);
                           body.put("recorded_at", sdf.format(new Date(now)));
 
                           byte[] out = body.toString().getBytes("UTF-8");
                           try (OutputStream os = conn.getOutputStream()) {
                               os.write(out);
                           }
-                          conn.getResponseCode();
-                      } catch (Exception ignored) {
+                          int code = conn.getResponseCode();
+                          InputStream is = (code >= 200 && code < 300) ? conn.getInputStream() : conn.getErrorStream();
+                          String respText = "";
+                          if (is != null) {
+                              BufferedReader br = new BufferedReader(new InputStreamReader(is, "UTF-8"));
+                              StringBuilder sb = new StringBuilder();
+                              String line;
+                              while ((line = br.readLine()) != null) sb.append(line);
+                              br.close();
+                              respText = sb.toString();
+                          }
+                          Log.d(TAG, "POST action=log HTTP " + code + " emp=" + empId + " sess=" + sessionId + " resp=" + respText);
+                      } catch (Exception e) {
+                          Log.w(TAG, "Gagal kirim action=log: " + e.getMessage());
                       } finally {
                           if (conn != null) conn.disconnect();
                       }
