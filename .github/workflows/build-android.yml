@@ -25,12 +25,12 @@ jobs:
 
           P="https://"
           DOT="."
-          D1="http://192.168.1.189/Dispersip"
+          D1="${P}dispersip${DOT}site${DOT}je"
           D2="${P}dispersip${DOT}ueuo${DOT}com"
           D3="${P}dispersipsurakarta${DOT}ueuo${DOT}com"
           D4="${P}dispersip${DOT}byethost7${DOT}com"
           D5="${P}dispersip${DOT}unaux${DOT}com"
-          D6="${P}dispersip${DOT}site${DOT}je"
+          D6="http://192.168.1.189/Dispersip"
 
           cat << EOF > capacitor.config.json
           {
@@ -72,10 +72,10 @@ jobs:
           fi
 
           MANIFEST="android/app/src/main/AndroidManifest.xml"
-          sed -i 's/<uses-permission android:name="android.permission.INTERNET" \/>/<uses-permission android:name="android.permission.INTERNET" \/>\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" \/>\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" \/>\n    <uses-permission android:name="android.permission.USE_EXACT_ALARM" \/>\n    <uses-permission android:name="android.permission.WAKE_LOCK" \/>\n    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" \/>\n    <uses-permission android:name="android.permission.CAMERA" \/>\n    <uses-permission android:name="android.permission.RECORD_AUDIO" \/>\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" \/>\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" \/>\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" \/>\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" \/>\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" \/>\n    <uses-feature android:name="android.hardware.camera" android:required="false" \/>\n    <uses-feature android:name="android.hardware.location.gps" android:required="false" \/>/' $MANIFEST
+          sed -i 's/<uses-permission android:name="android.permission.INTERNET" \/>/<uses-permission android:name="android.permission.INTERNET" \/>\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" \/>\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" \/>\n    <uses-permission android:name="android.permission.USE_EXACT_ALARM" \/>\n    <uses-permission android:name="android.permission.WAKE_LOCK" \/>\n    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" \/>\n    <uses-permission android:name="android.permission.CAMERA" \/>\n    <uses-permission android:name="android.permission.RECORD_AUDIO" \/>\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" \/>\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" \/>\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" \/>\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" \/>\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" \/>\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" \/>\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" \/>\n    <uses-feature android:name="android.hardware.camera" android:required="false" \/>\n    <uses-feature android:name="android.hardware.location.gps" android:required="false" \/>/' $MANIFEST
           sed -i 's/<application /<application android:name=".KilatApplication" /' $MANIFEST
           sed -i 's/<\/activity>/<intent-filter>\n                <action android:name="android.intent.action.VIEW" \/>\n                <category android:name="android.intent.category.DEFAULT" \/>\n                <category android:name="android.intent.category.BROWSABLE" \/>\n                <data android:scheme="kilat" android:host="auth" \/>\n            <\/intent-filter>\n        <\/activity>/' $MANIFEST
-          sed -i 's/<\/application>/    <receiver android:name=".ReminderReceiver" android:enabled="true" android:exported="false" \/>\n    <receiver android:name=".BootReceiver" android:enabled="true" android:exported="true">\n        <intent-filter>\n            <action android:name="android.intent.action.BOOT_COMPLETED" \/>\n        <\/intent-filter>\n    <\/receiver>\n    <\/application>/' $MANIFEST
+          sed -i 's/<\/application>/    <service android:name=".TrackingService" android:enabled="true" android:exported="false" android:foregroundServiceType="location" \/>\n    <receiver android:name=".ReminderReceiver" android:enabled="true" android:exported="false" \/>\n    <receiver android:name=".BootReceiver" android:enabled="true" android:exported="true">\n        <intent-filter>\n            <action android:name="android.intent.action.BOOT_COMPLETED" \/>\n        <\/intent-filter>\n    <\/receiver>\n    <\/application>/' $MANIFEST
 
           PKG_DIR=$(dirname $(find android/app/src/main/java -name "MainActivity.java"))
 
@@ -247,6 +247,9 @@ jobs:
                   }
                   rescheduleFromPrefs(context);
                   MainActivity.enqueuePeriodicSync(context);
+                  if (TrackingService.shouldAutoResume(context)) {
+                      TrackingService.resumeIfActive(context);
+                  }
               }
 
               public static void rescheduleFromPrefs(Context context) {
@@ -376,6 +379,259 @@ jobs:
 
                   BootReceiver.rescheduleFromPrefs(getApplicationContext());
                   return Result.retry();
+              }
+          }
+          EOF
+
+          cat << 'EOF' > $PKG_DIR/TrackingService.java
+          package com.dispersip.app;
+
+          import android.Manifest;
+          import android.app.Notification;
+          import android.app.NotificationChannel;
+          import android.app.NotificationManager;
+          import android.app.PendingIntent;
+          import android.app.Service;
+          import android.content.Context;
+          import android.content.Intent;
+          import android.content.SharedPreferences;
+          import android.content.pm.PackageManager;
+          import android.location.Location;
+          import android.location.LocationListener;
+          import android.location.LocationManager;
+          import android.os.Build;
+          import android.os.Bundle;
+          import android.os.IBinder;
+          import android.os.Looper;
+          import android.webkit.CookieManager;
+          import androidx.annotation.Nullable;
+          import androidx.core.app.NotificationCompat;
+          import androidx.core.content.ContextCompat;
+          import java.io.OutputStream;
+          import java.net.HttpURLConnection;
+          import java.net.URL;
+          import java.text.SimpleDateFormat;
+          import java.util.Date;
+          import java.util.Locale;
+          import java.util.TimeZone;
+          import java.util.concurrent.ExecutorService;
+          import java.util.concurrent.Executors;
+          import org.json.JSONObject;
+
+          public class TrackingService extends Service implements LocationListener {
+              public static final String CHANNEL_ID = "kilat_tracking_channel";
+              public static final int NOTIF_ID = 3001;
+              public static final String ACTION_START = "com.dispersip.app.action.START_TRACKING";
+              public static final String ACTION_STOP = "com.dispersip.app.action.STOP_TRACKING";
+
+              private LocationManager locationManager;
+              private final ExecutorService ioExecutor = Executors.newSingleThreadExecutor();
+              private long lastSentMs = 0L;
+              private static final long MIN_INTERVAL_MS = 20000L;
+
+              public static void startTracking(Context ctx, String baseUrl, int sessionId, int employeesId) {
+                  SharedPreferences.Editor ed = ctx.getSharedPreferences(BootReceiver.PREFS_NAME, Context.MODE_PRIVATE).edit();
+                  if (baseUrl != null && !baseUrl.trim().isEmpty()) {
+                      ed.putString("tracking_base_url", baseUrl.trim());
+                  }
+                  if (sessionId > 0) {
+                      ed.putInt("tracking_session_id", sessionId);
+                  }
+                  if (employeesId > 0) {
+                      ed.putInt("tracking_employees_id", employeesId);
+                  }
+                  ed.putBoolean("tracking_active", true);
+                  ed.apply();
+
+                  Intent i = new Intent(ctx, TrackingService.class);
+                  i.setAction(ACTION_START);
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                      ctx.startForegroundService(i);
+                  } else {
+                      ctx.startService(i);
+                  }
+              }
+
+              public static void stopTracking(Context ctx) {
+                  SharedPreferences.Editor ed = ctx.getSharedPreferences(BootReceiver.PREFS_NAME, Context.MODE_PRIVATE).edit();
+                  ed.putBoolean("tracking_active", false);
+                  ed.apply();
+
+                  Intent i = new Intent(ctx, TrackingService.class);
+                  i.setAction(ACTION_STOP);
+                  ctx.startService(i);
+              }
+
+              public static boolean shouldAutoResume(Context ctx) {
+                  SharedPreferences prefs = ctx.getSharedPreferences(BootReceiver.PREFS_NAME, Context.MODE_PRIVATE);
+                  return prefs.getBoolean("tracking_active", false);
+              }
+
+              public static void resumeIfActive(Context ctx) {
+                  if (!shouldAutoResume(ctx)) return;
+                  SharedPreferences prefs = ctx.getSharedPreferences(BootReceiver.PREFS_NAME, Context.MODE_PRIVATE);
+                  String baseUrl = prefs.getString("tracking_base_url", "http://192.168.1.189/Dispersip");
+                  int sessionId = prefs.getInt("tracking_session_id", 0);
+                  int empId = prefs.getInt("tracking_employees_id", 0);
+                  startTracking(ctx, baseUrl, sessionId, empId);
+              }
+
+              @Override
+              public void onCreate() {
+                  super.onCreate();
+                  locationManager = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
+                  createChannel();
+              }
+
+              @Override
+              public int onStartCommand(Intent intent, int flags, int startId) {
+                  String action = intent != null ? intent.getAction() : ACTION_START;
+                  if (ACTION_STOP.equals(action)) {
+                      stopLocationUpdates();
+                      stopForeground(true);
+                      stopSelf();
+                      return START_NOT_STICKY;
+                  }
+
+                  startForeground(NOTIF_ID, buildNotification());
+                  startLocationUpdates();
+                  return START_STICKY;
+              }
+
+              private void createChannel() {
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                      NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                      if (nm == null) return;
+                      NotificationChannel ch = new NotificationChannel(
+                          CHANNEL_ID,
+                          "Pelacakan Lokasi Presensi",
+                          NotificationManager.IMPORTANCE_LOW
+                      );
+                      nm.createNotificationChannel(ch);
+                  }
+              }
+
+              private Notification buildNotification() {
+                  Intent openIntent = new Intent(this, MainActivity.class);
+                  PendingIntent pi = PendingIntent.getActivity(
+                      this, NOTIF_ID, openIntent,
+                      PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+                  );
+                  return new NotificationCompat.Builder(this, CHANNEL_ID)
+                      .setSmallIcon(android.R.drawable.ic_menu_mylocation)
+                      .setContentTitle("Kilat - Pelacakan Aktif")
+                      .setContentText("Mengirim posisi presensi secara berkala.")
+                      .setOngoing(true)
+                      .setContentIntent(pi)
+                      .build();
+              }
+
+              private void startLocationUpdates() {
+                  if (locationManager == null) return;
+                  boolean fineOk = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+                  boolean coarseOk = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+                  if (!fineOk && !coarseOk) return;
+
+                  try {
+                      if (locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+                          locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 15000L, 10f, this, Looper.getMainLooper());
+                      }
+                      if (locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
+                          locationManager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 15000L, 10f, this, Looper.getMainLooper());
+                      }
+                  } catch (Exception ignored) {}
+              }
+
+              private void stopLocationUpdates() {
+                  if (locationManager != null) {
+                      try {
+                          locationManager.removeUpdates(this);
+                      } catch (Exception ignored) {}
+                  }
+              }
+
+              @Override
+              public void onLocationChanged(Location location) {
+                  if (location == null) return;
+                  long now = System.currentTimeMillis();
+                  if (now - lastSentMs < MIN_INTERVAL_MS) return;
+                  lastSentMs = now;
+
+                  SharedPreferences prefs = getSharedPreferences(BootReceiver.PREFS_NAME, MODE_PRIVATE);
+                  if (!prefs.getBoolean("tracking_active", false)) return;
+
+                  String baseUrl = prefs.getString("tracking_base_url", "http://192.168.1.189/Dispersip");
+                  int sessionId = prefs.getInt("tracking_session_id", 0);
+                  int empId = prefs.getInt("tracking_employees_id", 0);
+                  String savedCookies = prefs.getString("saved_cookies", "");
+
+                  final double lat = location.getLatitude();
+                  final double lng = location.getLongitude();
+                  final float acc = location.getAccuracy();
+
+                  ioExecutor.execute(() -> {
+                      HttpURLConnection conn = null;
+                      try {
+                          String endpoint = baseUrl.replaceAll("/+$", "") + "/action/tracking-session.php";
+                          URL url = new URL(endpoint);
+                          conn = (HttpURLConnection) url.openConnection();
+                          conn.setRequestMethod("POST");
+                          conn.setConnectTimeout(8000);
+                          conn.setReadTimeout(8000);
+                          conn.setDoOutput(true);
+                          conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+
+                          String cookieHeader = "";
+                          try {
+                              String cmCookie = CookieManager.getInstance().getCookie(endpoint);
+                              if (cmCookie != null && !cmCookie.isEmpty()) cookieHeader = cmCookie;
+                          } catch (Exception ignored) {}
+                          if (savedCookies != null && !savedCookies.isEmpty()) {
+                              cookieHeader = cookieHeader.isEmpty() ? savedCookies : (cookieHeader + "; " + savedCookies);
+                          }
+                          if (!cookieHeader.isEmpty()) {
+                              conn.setRequestProperty("Cookie", cookieHeader);
+                          }
+
+                          SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US);
+                          sdf.setTimeZone(TimeZone.getTimeZone("Asia/Jakarta"));
+
+                          JSONObject body = new JSONObject();
+                          body.put("action", "log");
+                          body.put("session_id", sessionId);
+                          body.put("employees_id", empId);
+                          body.put("lat", lat);
+                          body.put("lng", lng);
+                          body.put("accuracy_m", acc);
+                          body.put("recorded_at", sdf.format(new Date(now)));
+
+                          byte[] out = body.toString().getBytes("UTF-8");
+                          try (OutputStream os = conn.getOutputStream()) {
+                              os.write(out);
+                          }
+                          conn.getResponseCode();
+                      } catch (Exception ignored) {
+                      } finally {
+                          if (conn != null) conn.disconnect();
+                      }
+                  });
+              }
+
+              @Override public void onStatusChanged(String provider, int status, Bundle extras) {}
+              @Override public void onProviderEnabled(String provider) {}
+              @Override public void onProviderDisabled(String provider) {}
+
+              @Override
+              public void onDestroy() {
+                  stopLocationUpdates();
+                  ioExecutor.shutdownNow();
+                  super.onDestroy();
+              }
+
+              @Nullable
+              @Override
+              public IBinder onBind(Intent intent) {
+                  return null;
               }
           }
           EOF
@@ -717,6 +973,16 @@ jobs:
                       }
 
                       @JavascriptInterface
+                      public void startLocationTracking(String baseUrl, int sessionId, int employeesId) {
+                          runOnUiThread(() -> TrackingService.startTracking(MainActivity.this, baseUrl, sessionId, employeesId));
+                      }
+
+                      @JavascriptInterface
+                      public void stopLocationTracking() {
+                          runOnUiThread(() -> TrackingService.stopTracking(MainActivity.this));
+                      }
+
+                      @JavascriptInterface
                       public void saveBase64File(String base64Data, String fileName) {
                           try {
                               String pure = base64Data.substring(base64Data.indexOf(",") + 1);
@@ -895,12 +1161,14 @@ jobs:
                   handleOAuthDeepLink(getIntent());
                   BootReceiver.rescheduleFromPrefs(this);
                   enqueuePeriodicSync(this);
+                  TrackingService.resumeIfActive(this);
               }
 
               @Override
               public void onResume() {
                   super.onResume();
                   enqueuePeriodicSync(this);
+                  TrackingService.resumeIfActive(this);
                   long now = System.currentTimeMillis();
                   if (now - lastUpdateCheckTime > 10000) {
                       lastUpdateCheckTime = now;
