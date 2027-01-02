@@ -213,6 +213,7 @@ jobs:
           package com.dispersip.app;
 
           import android.content.Context;
+          import android.content.SharedPreferences;
           import android.webkit.CookieManager;
           import androidx.annotation.NonNull;
           import androidx.work.Worker;
@@ -238,15 +239,36 @@ jobs:
                       "http://192.168.1.189/Dispersip"
                   );
 
-                  CookieManager cm = CookieManager.getInstance();
+                  SharedPreferences prefs = getApplicationContext().getSharedPreferences(BootReceiver.PREFS_NAME, Context.MODE_PRIVATE);
+                  String savedCookies = prefs.getString("saved_cookies", "");
+                  CookieManager cm = null;
+                  try {
+                      cm = CookieManager.getInstance();
+                  } catch (Exception ignored) {}
 
                   for (String base : bases) {
                       String endpoint = base + "/action/cek-reminder-presensi.php?t=" + System.currentTimeMillis();
-                      String cookieHeader = cm != null ? cm.getCookie(base) : null;
-                      if (cookieHeader == null || cookieHeader.trim().isEmpty()) {
-                          cookieHeader = cm != null ? cm.getCookie(endpoint) : null;
+                      String cmCookie = null;
+                      if (cm != null) {
+                          try {
+                              cmCookie = cm.getCookie(base);
+                              if (cmCookie == null || cmCookie.trim().isEmpty()) {
+                                  cmCookie = cm.getCookie(endpoint);
+                              }
+                          } catch (Exception ignored) {}
                       }
-                      if (cookieHeader == null || cookieHeader.trim().isEmpty()) {
+
+                      StringBuilder finalCookie = new StringBuilder();
+                      if (cmCookie != null && !cmCookie.trim().isEmpty()) {
+                          finalCookie.append(cmCookie.trim());
+                      }
+                      if (savedCookies != null && !savedCookies.trim().isEmpty()) {
+                          if (finalCookie.length() > 0) {
+                              finalCookie.append("; ");
+                          }
+                          finalCookie.append(savedCookies.trim());
+                      }
+                      if (finalCookie.length() == 0) {
                           continue;
                       }
 
@@ -257,7 +279,8 @@ jobs:
                           conn.setRequestMethod("GET");
                           conn.setConnectTimeout(8000);
                           conn.setReadTimeout(8000);
-                          conn.setRequestProperty("Cookie", cookieHeader);
+                          conn.setRequestProperty("Cookie", finalCookie.toString());
+                          conn.setRequestProperty("X-Kilat-Worker", "1");
                           conn.setRequestProperty("User-Agent", "KilatAndroidWorker/1.0");
 
                           int code = conn.getResponseCode();
@@ -614,6 +637,14 @@ jobs:
 
                   webView.addJavascriptInterface(new Object() {
                       @JavascriptInterface
+                      public void saveSessionCookies(String rawCookies) {
+                          if (rawCookies == null) return;
+                          SharedPreferences.Editor ed = getSharedPreferences(BootReceiver.PREFS_NAME, MODE_PRIVATE).edit();
+                          ed.putString("saved_cookies", rawCookies);
+                          ed.apply();
+                      }
+
+                      @JavascriptInterface
                       public void saveBase64File(String base64Data, String fileName) {
                           try {
                               String pure = base64Data.substring(base64Data.indexOf(",") + 1);
@@ -746,7 +777,8 @@ jobs:
                               view.evaluateJavascript(getInjectErrorJs(pendingOAuthError), null);
                               pendingOAuthError = null;
                           }
-                          String js = "window.print=function(){AndroidNative.printPage();};" +
+                          String js = "try{if(window.AndroidNative&&typeof window.AndroidNative.saveSessionCookies==='function'){AndroidNative.saveSessionCookies(document.cookie||'');}}catch(e){}" +
+                                      "window.print=function(){AndroidNative.printPage();};" +
                                       "fetch('/version.json?t='+Date.now()).then(r=>r.ok?r.text():'').then(t=>{if(t&&t.trim().startsWith('{'))AndroidNative.onVersionJson(t);}).catch(()=>{});" +
                                       "document.addEventListener('click',function(e){" +
                                       "var a=e.target.closest('a');" +
