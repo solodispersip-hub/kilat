@@ -104,9 +104,11 @@ jobs:
           import android.content.BroadcastReceiver;
           import android.content.Context;
           import android.content.Intent;
+          import android.content.SharedPreferences;
           import android.os.Build;
           import android.os.PowerManager;
           import androidx.core.app.NotificationCompat;
+          import java.util.Calendar;
 
           public class ReminderReceiver extends BroadcastReceiver {
               public static final String CHANNEL_ID = "kilat_presensi_reminder_v3";
@@ -157,6 +159,51 @@ jobs:
                   nm.notify(notifId, b.build());
               }
 
+              public static long computeNextTriggerFromHhMm(String hhMm, long offsetMinutes) {
+                  if (hhMm == null || !hhMm.contains(":")) return 0L;
+                  String[] parts = hhMm.trim().split(":");
+                  if (parts.length < 2) return 0L;
+                  try {
+                      int hour = Integer.parseInt(parts[0].trim());
+                      int minute = Integer.parseInt(parts[1].trim());
+                      Calendar cal = Calendar.getInstance();
+                      cal.set(Calendar.HOUR_OF_DAY, hour);
+                      cal.set(Calendar.MINUTE, minute);
+                      cal.set(Calendar.SECOND, 0);
+                      cal.set(Calendar.MILLISECOND, 0);
+                      cal.add(Calendar.MINUTE, (int) offsetMinutes);
+
+                      long now = System.currentTimeMillis();
+                      while (cal.getTimeInMillis() <= now + 5000L) {
+                          cal.add(Calendar.DAY_OF_YEAR, 1);
+                      }
+                      return cal.getTimeInMillis();
+                  } catch (Exception e) {
+                      return 0L;
+                  }
+              }
+
+              public static void scheduleNextCyclesFromPrefs(Context context) {
+                  SharedPreferences prefs = context.getSharedPreferences(BootReceiver.PREFS_NAME, Context.MODE_PRIVATE);
+                  String shiftName = prefs.getString("shiftName", "Shift");
+                  String jamIn = prefs.getString("jamIn", "");
+                  String jamOut = prefs.getString("jamOut", "");
+
+                  long nextDatangMs = computeNextTriggerFromHhMm(jamIn, -15L);
+                  if (nextDatangMs > 0L) {
+                      String titleIn = prefs.getString("titleDatang", "Segera Presensi Datang");
+                      String msgIn = "Waktu Presensi Datang " + shiftName + " (" + jamIn + " WIB). Anda belum Presensi Datang hari ini.";
+                      MainActivity.scheduleAlarmStatic(context, 2001, nextDatangMs, true, titleIn, msgIn);
+                  }
+
+                  long nextPulangMs = computeNextTriggerFromHhMm(jamOut, 15L);
+                  if (nextPulangMs > 0L) {
+                      String titleOut = prefs.getString("titlePulang", "Pengingat Presensi Pulang");
+                      String msgOut = "Sudah lewat 15 menit dari jadwal Pulang " + shiftName + " (" + jamOut + " WIB). Anda belum Presensi Pulang hari ini.";
+                      MainActivity.scheduleAlarmStatic(context, 2002, nextPulangMs, true, titleOut, msgOut);
+                  }
+              }
+
               @Override
               public void onReceive(Context context, Intent intent) {
                   PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
@@ -171,6 +218,8 @@ jobs:
                       String message = intent != null ? intent.getStringExtra("message") : null;
                       int notifId = intent != null ? intent.getIntExtra("notifId", 1001) : 1001;
                       showNotification(context, title, message, notifId);
+                      scheduleNextCyclesFromPrefs(context);
+                      MainActivity.enqueuePeriodicSync(context);
                   } finally {
                       if (wl != null && wl.isHeld()) {
                           wl.release();
@@ -221,6 +270,10 @@ jobs:
 
                   boolean aktifPulang = !sudahPulang && pulangStart > now && (pulangEnd <= 0L || now <= pulangEnd);
                   MainActivity.scheduleAlarmStatic(context, 2002, pulangStart, aktifPulang, titleOut, msgOut);
+
+                  if (!aktifDatang || !aktifPulang) {
+                      ReminderReceiver.scheduleNextCyclesFromPrefs(context);
+                  }
               }
           }
           EOF
@@ -577,6 +630,9 @@ jobs:
                       );
 
                       SharedPreferences.Editor ed = ctx.getSharedPreferences(BootReceiver.PREFS_NAME, Context.MODE_PRIVATE).edit();
+                      ed.putString("shiftName", shiftName);
+                      ed.putString("jamIn", jamIn);
+                      ed.putString("jamOut", jamOut);
                       ed.putBoolean("sudahDatang", sudahDatang);
                       ed.putLong("datangStartMs", datangStart);
                       ed.putLong("datangEndMs", datangEnd);
