@@ -72,14 +72,14 @@ jobs:
           fi
 
           MANIFEST="android/app/src/main/AndroidManifest.xml"
-          sed -i 's/<uses-permission android:name="android.permission.INTERNET" \/>/<uses-permission android:name="android.permission.INTERNET" \/>\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" \/>\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" \/>\n    <uses-permission android:name="android.permission.USE_EXACT_ALARM" \/>\n    <uses-permission android:name="android.permission.WAKE_LOCK" \/>\n    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" \/>\n    <uses-permission android:name="android.permission.CAMERA" \/>\n    <uses-permission android:name="android.permission.RECORD_AUDIO" \/>\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" \/>\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" \/>\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" \/>\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" \/>\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" \/>\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" \/>\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" \/>\n    <uses-feature android:name="android.hardware.camera" android:required="false" \/>\n    <uses-feature android:name="android.hardware.location.gps" android:required="false" \/>/' $MANIFEST
-          sed -i 's/<application /<application android:name=".KilatApplication" /' $MANIFEST
-          sed -i 's/<\/activity>/<intent-filter>\n                <action android:name="android.intent.action.VIEW" \/>\n                <category android:name="android.intent.category.DEFAULT" \/>\n                <category android:name="android.intent.category.BROWSABLE" \/>\n                <data android:scheme="kilat" android:host="auth" \/>\n            <\/intent-filter>\n        <\/activity>/' $MANIFEST
-          sed -i 's/<\/application>/    <service android:name=".TrackingService" android:enabled="true" android:exported="false" android:foregroundServiceType="location" \/>\n    <receiver android:name=".ReminderReceiver" android:enabled="true" android:exported="false" \/>\n    <receiver android:name=".BootReceiver" android:enabled="true" android:exported="true">\n        <intent-filter>\n            <action android:name="android.intent.action.BOOT_COMPLETED" \/>\n        <\/intent-filter>\n    <\/receiver>\n    <\/application>/' $MANIFEST
+          sed -i 's/<uses-permission android:name="android.permission.INTERNET" \/>/<uses-permission android:name="android.permission.INTERNET" \/>\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" \/>\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" \/>\n    <uses-permission android:name="android.permission.USE_EXACT_ALARM" \/>\n    <uses-permission android:name="android.permission.WAKE_LOCK" \/>\n    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" \/>\n    <uses-permission android:name="android.permission.CAMERA" \/>\n    <uses-permission android:name="android.permission.RECORD_AUDIO" \/>\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" \/>\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" \/>\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" \/>\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" \/>\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" \/>\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" \/>\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" \/>\n    <uses-feature android:name="android.hardware.camera" android:required="false" \/>\n    <uses-feature android:name="android.hardware.location.gps" android:required="false" \/>/' "$MANIFEST"
+          sed -i 's/<application /<application android:name=".KilatApplication" /' "$MANIFEST"
+          sed -i 's/<\/activity>/<intent-filter>\n                <action android:name="android.intent.action.VIEW" \/>\n                <category android:name="android.intent.category.DEFAULT" \/>\n                <category android:name="android.intent.category.BROWSABLE" \/>\n                <data android:scheme="kilat" android:host="auth" \/>\n            <\/intent-filter>\n        <\/activity>/' "$MANIFEST"
+          sed -i 's/<\/application>/    <service android:name=".TrackingService" android:enabled="true" android:exported="false" android:foregroundServiceType="location" \/>\n    <receiver android:name=".ReminderReceiver" android:enabled="true" android:exported="false" \/>\n    <receiver android:name=".BootReceiver" android:enabled="true" android:exported="true">\n        <intent-filter>\n            <action android:name="android.intent.action.BOOT_COMPLETED" \/>\n        <\/intent-filter>\n    <\/receiver>\n    <\/application>/' "$MANIFEST"
 
-          PKG_DIR=$(dirname $(find android/app/src/main/java -name "MainActivity.java"))
+          PKG_DIR=$(dirname "$(find android/app/src/main/java -name "MainActivity.java")")
 
-          cat << 'EOF' > $PKG_DIR/KilatApplication.java
+          cat << 'EOF' > "$PKG_DIR/KilatApplication.java"
           package com.dispersip.app;
 
           import android.app.Application;
@@ -94,7 +94,7 @@ jobs:
           }
           EOF
 
-          cat << 'EOF' > $PKG_DIR/ReminderSyncWorker.java
+          cat << 'EOF' > "$PKG_DIR/ReminderSyncWorker.java"
           package com.dispersip.app;
 
           import android.content.Context;
@@ -197,50 +197,24 @@ jobs:
           }
           EOF
 
-          python3 - << 'PY'
-          from pathlib import Path
-          p = Path("android/app/src/main/java")
-          main_files = list(p.rglob("MainActivity.java"))
-          if main_files:
-              mf = main_files[0]
-              txt = mf.read_text(encoding="utf-8")
-              txt = txt.replace(
-                  's.setLoadWithOverviewMode(true);',
-                  's.setLoadWithOverviewMode(true);\n                  s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);'
-              )
-              txt = txt.replace(
-                  'CookieManager.getInstance().flush();',
-                  'CookieManager.getInstance().flush();'
-              )
-              if "@Override\n              public void onPause()" not in txt:
-                  hook = """
-              @Override
-              public void onPause() {
-                  super.onPause();
-                  try { CookieManager.getInstance().flush(); } catch (Exception ignored) {}
-              }
+          MAIN_ACT=$(find android/app/src/main/java -name "MainActivity.java")
+          sed -i 's/s.setLoadWithOverviewMode(true);/s.setLoadWithOverviewMode(true);\n                  s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);/' "$MAIN_ACT"
+          node -e '
+            const fs = require("fs");
+            const p = process.argv[1];
+            let s = fs.readFileSync(p, "utf8");
+            if (!s.includes("onPause()")) {
+              const hook = `\n    @Override\n    public void onPause() {\n        super.onPause();\n        try { CookieManager.getInstance().flush(); } catch (Exception ignored) {}\n    }\n\n    @Override\n    public void onStop() {\n        super.onStop();\n        try { CookieManager.getInstance().flush(); } catch (Exception ignored) {}\n    }\n`;
+              const idx = s.lastIndexOf("}");
+              if (idx !== -1) s = s.slice(0, idx) + hook + "}\n";
+            }
+            fs.writeFileSync(p, s, "utf8");
+          ' "$MAIN_ACT"
 
-              @Override
-              public void onStop() {
-                  super.onStop();
-                  try { CookieManager.getInstance().flush(); } catch (Exception ignored) {}
-              }
-"""
-                  idx = txt.rfind("}")
-                  if idx != -1:
-                      txt = txt[:idx] + hook + "}\n"
-              mf.write_text(txt, encoding="utf-8")
-
-          gradle = Path("android/app/build.gradle")
-          if gradle.exists():
-              gtxt = gradle.read_text(encoding="utf-8")
-              if 'work-runtime:2.9.1' not in gtxt:
-                  gtxt = gtxt.replace(
-                      'dependencies {',
-                      'dependencies {\n    implementation "androidx.work:work-runtime:2.9.1"'
-                  )
-              gradle.write_text(gtxt, encoding="utf-8")
-          PY
+          GRADLE="android/app/build.gradle"
+          if ! grep -q "work-runtime:2.9.1" "$GRADLE"; then
+            sed -i 's/dependencies {/dependencies {\n    implementation "androidx.work:work-runtime:2.9.1"/' "$GRADLE"
+          fi
 
           if [ ! -f "../kilat.jks" ]; then
             keytool -genkeypair -v -keystore ../kilat.jks -keyalg RSA -keysize 2048 -validity 10000 -alias kilatkey -storepass kilat12345 -keypass kilat12345 -dname "CN=Dispersip, OU=IT, O=Dispersip, L=Surakarta, ST=Jawa Tengah, C=ID"
